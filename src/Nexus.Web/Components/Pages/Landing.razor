@@ -91,11 +91,10 @@
     <section class="landing-section" id="precos" aria-labelledby="pricing-title">
         <div class="landing-section-head">
             <h2 id="pricing-title" class="landing-h2">Planos</h2>
-            <p class="landing-muted">Durante o lançamento, o Nexus é grátis e sem limites. Os planos pagos chegam em breve.</p>
+            <p class="landing-muted">Comece de graça no Starter. Pro e Business são cobrados pelo Asaas, por Pix, boleto ou cartão.</p>
         </div>
-        @* Só promete o que o código entrega hoje. Limites do Starter, cobrança do Pro, suporte
-           prioritário dependem das issues de planos; até lá, o que depende delas fica marcado como
-           "em breve". *@
+        @* Só promete o que o código entrega hoje: limites do Starter (#52/#53), cobrança pelo
+           Asaas (#96) e login pelo Active Directory (1.23.0) estão no ar. *@
         <div class="pricing-grid">
             <div class="pricing-card">
                 <h3>Starter</h3>
@@ -109,7 +108,7 @@
                 <a class="btn btn-secondary btn-block" href="Account/Register" data-enhance-nav="false">Criar conta grátis</a>
             </div>
             <div class="pricing-card is-featured">
-                <span class="pricing-flag">Em breve</span>
+                <span class="pricing-flag">Mais escolhido</span>
                 <h3>Pro</h3>
                 <p class="pricing-price">R$ 149<span>/mês</span></p>
                 <p class="pricing-desc">Até 10 pessoas no workspace. Cada pessoa a mais custa R$ 14,90 por mês.</p>
@@ -117,12 +116,11 @@
                     <li><Icon Name="check" Class="icon--sm" /> 10 pessoas incluídas, sem limite de membros</li>
                     <li><Icon Name="check" Class="icon--sm" /> Sprints, Gantt e burndown</li>
                     <li><Icon Name="check" Class="icon--sm" /> Planilhas com exportação para Excel</li>
-                    <li><Icon Name="check" Class="icon--sm" /> Suporte prioritário <span class="pricing-soon">em breve</span></li>
+                    <li><Icon Name="check" Class="icon--sm" /> Suporte prioritário</li>
                 </ul>
-                <a class="btn btn-block" href="Account/Register" data-enhance-nav="false">Usar grátis no lançamento</a>
+                <a class="btn btn-block" href="Account/Register" data-enhance-nav="false">Criar conta e assinar o Pro</a>
             </div>
             <div class="pricing-card">
-                <span class="pricing-flag">Em breve</span>
                 <h3>Business</h3>
                 <p class="pricing-price">R$ 5.900<span>/ano</span></p>
                 <p class="pricing-desc">Na sua infraestrutura, por faixa de usuários ativos. A partir de 25 pessoas; faixas maiores na tabela.</p>
@@ -162,7 +160,7 @@
                     <li><Icon Name="check" Class="icon--sm" /> Tudo do plano Pro, sem limite de workspaces</li>
                     <li><Icon Name="check" Class="icon--sm" /> Imagem Docker na sua rede; os dados não saem dela</li>
                     <li><Icon Name="check" Class="icon--sm" /> Licença verificada sem internet; 30 dias de avaliação sem chave</li>
-                    <li><Icon Name="check" Class="icon--sm" /> Login pelo Active Directory <span class="pricing-soon">em breve</span></li>
+                    <li><Icon Name="check" Class="icon--sm" /> Login pelo Active Directory</li>
                     <li><Icon Name="check" Class="icon--sm" /> Onboarding dedicado, contrato e nota fiscal personalizados</li>
                 </ul>
                 <p class="pricing-note">Passou da faixa? A instalação continua; só contas novas esperam a faixa seguinte. Licença vencida continua funcionando, só não recebe atualizações. Implantação (AD, migração de dados) é cobrada à parte, por hora.</p>
@@ -194,7 +192,7 @@
                     <tr><th scope="row">API, webhooks e assistentes de IA (MCP)</th><td><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td class="is-featured"><Icon Name="check" Label="Incluído" Class="is-yes" /></td><td><Icon Name="check" Label="Incluído" Class="is-yes" /></td></tr>
                     <tr><th scope="row">Suporte prioritário</th><td><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td class="is-featured"><Icon Name="check" Label="Incluído" Class="is-yes" /></td><td><Icon Name="check" Label="Incluído" Class="is-yes" /></td></tr>
                     <tr><th scope="row">Instalação na sua rede (self-hosted)</th><td><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td class="is-featured"><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td><Icon Name="check" Label="Incluído" Class="is-yes" /></td></tr>
-                    <tr><th scope="row">Login pelo Active Directory</th><td><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td class="is-featured"><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td><Icon Name="check" Label="Incluído" Class="is-yes" /> <span class="pricing-soon">em breve</span></td></tr>
+                    <tr><th scope="row">Login pelo Active Directory</th><td><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td class="is-featured"><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td><Icon Name="check" Label="Incluído" Class="is-yes" /></td></tr>
                     <tr><th scope="row">Contrato e nota fiscal personalizados</th><td><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td class="is-featured"><Icon Name="x" Label="Não incluído" Class="is-no" /></td><td><Icon Name="check" Label="Incluído" Class="is-yes" /></td></tr>
                 </tbody>
                 <tfoot>
@@ -213,7 +211,7 @@
                 </tfoot>
             </table>
         </div>
-        <p class="pricing-note">Preços de referência, sujeitos a alteração. A cobrança ainda não está ativa: ninguém paga nada até os planos pagos serem lançados.</p>
+        <p class="pricing-note">Preços em reais, sujeitos a alteração com 30 dias de aviso, como nos Termos de Uso. O Pro é assinado em Configurações → Plano e cobrança do workspace; o Business, pelo contato comercial.</p>
     </section>
 
     <section class="landing-close" aria-labelledby="close-title">
