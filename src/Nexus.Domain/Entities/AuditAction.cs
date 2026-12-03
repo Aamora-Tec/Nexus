@@ -20,4 +20,7 @@ public enum AuditAction
     DirectoryAccountProvisioned,
     InstanceAdministratorAdded,
     InstanceAdministratorRemoved,
+    BusinessOrderCreated,
+    BusinessLicenseIssued,
+    WorkspaceSubscriptionCanceled,
 }

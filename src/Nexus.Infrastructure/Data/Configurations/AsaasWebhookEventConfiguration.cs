@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Nexus.Infrastructure.Data.Configurations;
 
-public class StripeWebhookEventConfiguration : IEntityTypeConfiguration<StripeWebhookEvent>
+public class AsaasWebhookEventConfiguration : IEntityTypeConfiguration<AsaasWebhookEvent>
 {
-    public void Configure(EntityTypeBuilder<StripeWebhookEvent> builder)
+    public void Configure(EntityTypeBuilder<AsaasWebhookEvent> builder)
     {
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasMaxLength(100);

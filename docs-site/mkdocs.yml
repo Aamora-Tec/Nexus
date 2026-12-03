@@ -105,7 +105,7 @@ nav:
       - Receitas: integracoes/api-receitas.md
       - Webhooks de saída: integracoes/webhooks.md
       - Assistentes de IA (MCP): integracoes/mcp.md
-      - Stripe (cobrança): integracoes/stripe.md
+      - Asaas (cobrança): integracoes/asaas.md
       - E-mail, Redis e monitoramento: integracoes/infraestrutura.md
       - GitHub e GitLab: integracoes/github-gitlab.md
   - Self-hosted:

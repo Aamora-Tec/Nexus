@@ -4,6 +4,15 @@ namespace Nexus.Domain.Entities;
 // workspaces of the same owner can be on different plans.
 public class WorkspaceSubscription
 {
+    public const int MaxBillingNameLength = 200;
+    public const int MaxBillingDocumentLength = 14;
+
+    /// <summary>
+    /// How long a workspace keeps the paid plan after a charge is overdue. Pix and boleto have no
+    /// automatic retry: the person has to go and pay, so a week leaves room for that.
+    /// </summary>
+    public static readonly TimeSpan PastDueGrace = TimeSpan.FromDays(7);
+
     public Guid WorkspaceId { get; set; }
     public Workspace Workspace { get; set; } = null!;
 
@@ -21,13 +30,22 @@ public class WorkspaceSubscription
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
 
-    // Billing (#50): set once the workspace goes through Stripe Checkout. Null on Starter.
-    public string? StripeCustomerId { get; set; }
-    public string? StripeSubscriptionId { get; set; }
+    // Who pays, as the payment provider needs it (#96): a name or company name and a CPF/CNPJ
+    // (digits only). Given by the Owner before the first subscription; never a card.
+    public string? BillingName { get; set; }
+    public string? BillingDocument { get; set; }
 
-    // When the newest Stripe event applied here was created. Stripe does not guarantee delivery
-    // order, so an older "updated" arriving late must not undo a newer one.
-    public DateTime? StripeEventAtUtc { get; set; }
+    // Billing (#96): set once the Owner starts a Pro subscription in Asaas. Null on Starter.
+    public string? AsaasCustomerId { get; set; }
+    public string? AsaasSubscriptionId { get; set; }
+
+    // The Asaas charge that paid for the current period, so a refund of that charge (and only
+    // that one) ends the plan.
+    public string? PaidPaymentId { get; set; }
+
+    // When the newest Asaas event applied here was created. Delivery order is not guaranteed, so
+    // an older event arriving late must not undo a newer one.
+    public DateTime? AsaasEventAtUtc { get; set; }
 
     public static WorkspaceSubscription StartStarter(Guid workspaceId, DateTime nowUtc) => new()
     {
@@ -41,10 +59,12 @@ public class WorkspaceSubscription
 
     // The plan whose limits and features apply right now. A canceled paid plan keeps working
     // until the end of the period already paid for, then the workspace falls back to Starter —
-    // the same rule the Terms of Use promise.
+    // the same rule the Terms of Use promise. An overdue renewal gets the grace period on top of
+    // the paid period; after that the workspace is Starter until a payment confirms.
     public WorkspacePlan EffectivePlan(DateTime nowUtc) => Status switch
     {
         SubscriptionStatus.Canceled when CurrentPeriodEndUtc is not { } end || nowUtc >= end => WorkspacePlan.Starter,
+        SubscriptionStatus.PastDue when CurrentPeriodEndUtc is not { } end || nowUtc >= end + PastDueGrace => WorkspacePlan.Starter,
         _ => Plan
     };
 }

@@ -131,7 +131,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
 // Especificação OpenAPI da API de integração, servida em /openapi/v1.json. Só as rotas de /api/v1
-// entram: os downloads e o webhook do Stripe não são parte do contrato com quem integra.
+// entram: os downloads e o webhook do Asaas não são parte do contrato com quem integra.
 // O site de documentação (docs-nexus.aamora.com.br, #73) lê /openapi/v1.json pelo navegador para
 // renderizar a referência da API. CORS liberado só para essa origem e só nessa rota; o resto do
 // app continua sem CORS. Docs:SiteUrl vazio = nenhuma origem liberada.
@@ -237,10 +237,15 @@ builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection("Smtp")
 builder.Services.AddSingleton<Mailer>();
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityEmailSender>();
 builder.Services.AddScoped<PublicUrlBuilder>();
-builder.Services.Configure<Nexus.Web.Services.Billing.StripeOptions>(builder.Configuration.GetSection("Stripe"));
-builder.Services.AddSingleton<Nexus.Web.Services.Billing.IStripeGateway, Nexus.Web.Services.Billing.StripeGateway>();
+// Cobrança pelo Asaas (#96): Pro mensal e Business anual. Desligada até Asaas__ApiKey e
+// Asaas__WebhookToken existirem. Timeout curto: as chamadas acontecem com uma pessoa esperando a tela.
+builder.Services.Configure<Nexus.Web.Services.Billing.AsaasOptions>(builder.Configuration.GetSection("Asaas"));
+builder.Services.AddHttpClient(Nexus.Web.Services.Billing.AsaasGateway.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<Nexus.Web.Services.Billing.IAsaasGateway, Nexus.Web.Services.Billing.AsaasGateway>();
+builder.Services.AddSingleton<Nexus.Web.Services.Licensing.LicenseIssuer>();
 builder.Services.AddScoped<Nexus.Web.Services.Billing.BillingService>();
-builder.Services.AddScoped<Nexus.Web.Services.Billing.StripeWebhookHandler>();
+builder.Services.AddScoped<Nexus.Web.Services.Billing.BusinessOrderService>();
+builder.Services.AddScoped<Nexus.Web.Services.Billing.AsaasWebhookHandler>();
 builder.Services.AddScoped<WorkspaceInviteService>();
 builder.Services.Configure<SupportOptions>(builder.Configuration.GetSection("Support"));
 builder.Services.AddSingleton<SupportLinks>();
@@ -477,19 +482,20 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 // atributos do assembly na inicialização, então a resposta é mais barata que servir o favicon —
 // não há pool de conexões nem nada a proteger. A versão também já aparece no rodapé de qualquer
 // página pública, então o endpoint não revela nada novo.
-// Stripe calls this for every subscription change (#50). Anonymous by necessity — Stripe has no
-// Nexus login — so the request is trusted only after its signature checks out against the
-// endpoint's signing secret (StripeWebhookHandler). 400 makes Stripe retry later; 404 while
-// billing is off.
-app.MapPost("/stripe/webhook", async (HttpRequest request, Nexus.Web.Services.Billing.StripeWebhookHandler handler, CancellationToken ct) =>
+// Asaas calls this for every charge of the account (#96). Anonymous by necessity — Asaas has no
+// Nexus login — so the request is trusted only when the asaas-access-token header matches the
+// token set when the webhook was created (AsaasWebhookHandler). 200 for anything valid, even
+// what we ignore: a non-2xx makes Asaas retry and, after fifteen failures, pause the whole
+// queue. 401 for a bad token; 404 while billing is off.
+app.MapPost("/asaas/webhook", async (HttpRequest request, Nexus.Web.Services.Billing.AsaasWebhookHandler handler, CancellationToken ct) =>
 {
     using var reader = new StreamReader(request.Body);
     var payload = await reader.ReadToEndAsync(ct);
-    var outcome = await handler.HandleAsync(payload, request.Headers["Stripe-Signature"], ct);
+    var outcome = await handler.HandleAsync(payload, request.Headers["asaas-access-token"], ct);
     return outcome switch
     {
-        Nexus.Web.Services.Billing.StripeWebhookOutcome.InvalidSignature => Results.BadRequest(),
-        Nexus.Web.Services.Billing.StripeWebhookOutcome.NotConfigured => Results.NotFound(),
+        Nexus.Web.Services.Billing.AsaasWebhookOutcome.InvalidToken => Results.Unauthorized(),
+        Nexus.Web.Services.Billing.AsaasWebhookOutcome.NotConfigured => Results.NotFound(),
         _ => Results.Ok(),
     };
 }).AllowAnonymous().DisableAntiforgery();
