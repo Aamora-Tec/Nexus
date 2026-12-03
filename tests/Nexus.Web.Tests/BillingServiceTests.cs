@@ -171,6 +171,28 @@ public class BillingServiceTests
         Assert.Single(gateway.Customers);
     }
 
+    // A Pro that was canceled (or refunded) and whose period already ended starts over: the old
+    // plan and period must not grant Pro before the first new charge is paid.
+    [Fact]
+    public async Task SubscribingAgainAfterACanceledPro_StartsFromStarter()
+    {
+        var factory = TestDb.CreateFactory();
+        var gateway = new FakeAsaasGateway();
+        gateway.Payments.Add(BillingTestSupport.Payment("pay_9", "PENDING", new DateOnly(2026, 12, 3)));
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, asaasSubscriptionId: "sub_old", asaasCustomerId: "cus_old",
+            status: SubscriptionStatus.Canceled, periodEndUtc: Now.AddDays(-10).UtcDateTime);
+
+        var start = await Service(factory, gateway).StartSubscriptionAsync(workspaceId, ownerId, "Acme", BillingTestSupport.ValidCpf, TestContext.Current.CancellationToken);
+
+        Assert.Null(start.Error);
+        Assert.Empty(gateway.Customers); // the Asaas customer is reused
+        Assert.Single(gateway.Subscriptions);
+        var sub = await LoadAsync(factory, workspaceId);
+        Assert.Equal(("cus_old", "sub_1", WorkspacePlan.Starter, SubscriptionStatus.Active), (sub.AsaasCustomerId, sub.AsaasSubscriptionId, sub.Plan, sub.Status));
+        Assert.Null(sub.CurrentPeriodEndUtc);
+        Assert.Equal(WorkspacePlan.Starter, sub.EffectivePlan(Now.UtcDateTime));
+    }
+
     [Fact]
     public async Task AsaasDown_WhileSubscribing_KeepsTheCustomerForTheRetry()
     {

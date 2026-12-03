@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -43,14 +42,12 @@ public enum AsaasWebhookOutcome
 public class AsaasWebhookHandler(
     IDbContextFactory<AppDbContext> dbFactory,
     IOptions<AsaasOptions> options,
+    IAsaasGateway gateway,
     BusinessOrderService businessOrders,
     ILogger<AsaasWebhookHandler> logger,
     TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
-
-    // Asaas timestamps have no offset; they are Brasília time.
-    private static readonly TimeZoneInfo Brasilia = FindBrasilia();
 
     public async Task<AsaasWebhookOutcome> HandleAsync(string payload, string? token, CancellationToken cancellationToken = default)
     {
@@ -80,9 +77,19 @@ public class AsaasWebhookHandler(
         }
 
         var afterSave = new List<Func<CancellationToken, Task>>();
-        var applied = webhookEvent.Payment is { SubscriptionId: { } subscriptionId } payment
-            && webhookEvent.Name.StartsWith("PAYMENT_", StringComparison.Ordinal)
-            && await ApplyPaymentAsync(db, subscriptionId, webhookEvent.Name, payment, webhookEvent.CreatedAtUtc, afterSave, cancellationToken);
+        var applied = false;
+        if (webhookEvent.Payment is { SubscriptionId: { } subscriptionId } payment && webhookEvent.Name.StartsWith("PAYMENT_", StringComparison.Ordinal))
+        {
+            var outcome = await ApplyPaymentAsync(db, subscriptionId, webhookEvent.Name, payment, webhookEvent.CreatedAtUtc, afterSave, cancellationToken);
+            if (outcome is null)
+            {
+                // Not ours — or ours, but delivered before the row with the subscription id was
+                // saved (Asaas fires PAYMENT_CREATED while the create call is still in flight). Not
+                // recorded, so a redelivery is looked at again once the row exists.
+                return AsaasWebhookOutcome.Ignored;
+            }
+            applied = outcome.Value;
+        }
 
         db.AsaasWebhookEvents.Add(new AsaasWebhookEvent
         {
@@ -114,13 +121,14 @@ public class AsaasWebhookHandler(
         return applied ? AsaasWebhookOutcome.Processed : AsaasWebhookOutcome.Ignored;
     }
 
-    private async Task<bool> ApplyPaymentAsync(AppDbContext db, string subscriptionId, string eventName, PaymentEvent payment, DateTime at,
+    /// <returns>True applied, false ignored, null when the subscription is not in our tables.</returns>
+    private async Task<bool?> ApplyPaymentAsync(AppDbContext db, string subscriptionId, string eventName, PaymentEvent payment, DateTime at,
         List<Func<CancellationToken, Task>> afterSave, CancellationToken cancellationToken)
     {
         var subscription = await db.WorkspaceSubscriptions.FirstOrDefaultAsync(s => s.AsaasSubscriptionId == subscriptionId, cancellationToken);
         if (subscription is not null)
         {
-            return ApplyToWorkspace(subscription, eventName, payment, at);
+            return ApplyToWorkspace(subscription, eventName, payment, at, afterSave);
         }
 
         var order = await db.BusinessOrders.FirstOrDefaultAsync(o => o.AsaasSubscriptionId == subscriptionId, cancellationToken);
@@ -130,10 +138,24 @@ public class AsaasWebhookHandler(
         }
 
         logger.LogInformation("Evento {Event} do Asaas sobre a assinatura {SubscriptionId}, que não é do Nexus.", eventName, subscriptionId);
-        return false;
+        return null;
     }
 
-    private bool ApplyToWorkspace(WorkspaceSubscription subscription, string eventName, PaymentEvent payment, DateTime at)
+    // The money went back, so the recurrence must stop too: otherwise Asaas keeps invoicing.
+    // Best effort, after the save; a failure is logged and the next refund or a person fixes it.
+    private Func<CancellationToken, Task> EndSubscriptionInAsaas(string subscriptionId) => async ct =>
+    {
+        try
+        {
+            await gateway.DeleteSubscriptionAsync(subscriptionId, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Falha ao encerrar a assinatura {SubscriptionId} no Asaas depois do estorno.", subscriptionId);
+        }
+    };
+
+    private bool ApplyToWorkspace(WorkspaceSubscription subscription, string eventName, PaymentEvent payment, DateTime at, List<Func<CancellationToken, Task>> afterSave)
     {
         if (subscription.AsaasEventAtUtc is { } last && last > at)
         {
@@ -180,6 +202,7 @@ public class AsaasWebhookHandler(
                 // The money for the current period went back: the period ends now.
                 subscription.Status = SubscriptionStatus.Canceled;
                 subscription.CurrentPeriodEndUtc = now;
+                afterSave.Add(EndSubscriptionInAsaas(subscription.AsaasSubscriptionId!));
                 break;
 
             default:
@@ -225,7 +248,7 @@ public class AsaasWebhookHandler(
                 order.PaidAtUtc = now;
                 var issued = businessOrders.TryIssueLicense(order, payment.DueDate);
                 order.Status = issued ? BusinessOrderStatus.Paid : BusinessOrderStatus.PaidLicensePending;
-                afterSave.Add(ct => businessOrders.NotifyPaidAsync(order, issued, ct));
+                afterSave.Add(ct => businessOrders.NotifyPaidAsync(order, issued, payment.DueDate, ct));
                 break;
 
             case "PAYMENT_OVERDUE":
@@ -243,6 +266,7 @@ public class AsaasWebhookHandler(
                     return false;
                 }
                 order.Status = BusinessOrderStatus.Canceled;
+                afterSave.Add(EndSubscriptionInAsaas(order.AsaasSubscriptionId!));
                 afterSave.Add(ct => businessOrders.NotifyRefundedAsync(order, ct));
                 break;
 
@@ -304,13 +328,13 @@ public class AsaasWebhookHandler(
                     paymentId,
                     GetString(p, "subscription"),
                     GetString(p, "status"),
-                    ParseDate(GetString(p, "dueDate")) ?? DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime),
-                    ParseDate(GetString(p, "paymentDate") ?? GetString(p, "clientPaymentDate")),
+                    AsaasDates.Parse(GetString(p, "dueDate")) ?? AsaasDates.Today(clock),
+                    AsaasDates.Parse(GetString(p, "paymentDate") ?? GetString(p, "clientPaymentDate")),
                     p.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : 0m,
                     GetString(p, "invoiceUrl"));
             }
 
-            webhookEvent = new WebhookEvent(id, name, ParseTimestamp(GetString(root, "dateCreated")) ?? clock.GetUtcNow().UtcDateTime, payment);
+            webhookEvent = new WebhookEvent(id, name, AsaasDates.ParseTimestamp(GetString(root, "dateCreated")) ?? clock.GetUtcNow().UtcDateTime, payment);
             return true;
         }
         catch (JsonException)
@@ -321,38 +345,4 @@ public class AsaasWebhookHandler(
 
     private static string? GetString(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
-    private static DateOnly? ParseDate(string? text) =>
-        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
-
-    // "2024-06-12 16:45:03", Brasília time, to UTC.
-    private static DateTime? ParseTimestamp(string? text)
-    {
-        if (!DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
-        {
-            return null;
-        }
-
-        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Brasilia);
-    }
-
-    private static TimeZoneInfo FindBrasilia()
-    {
-        foreach (var id in new[] { "America/Sao_Paulo", "E. South America Standard Time" })
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
-            }
-        }
-
-        // No zone database at hand: Brasília has had no daylight saving since 2019.
-        return TimeZoneInfo.CreateCustomTimeZone("Brasilia", TimeSpan.FromHours(-3), "Brasília", "Brasília");
-    }
 }

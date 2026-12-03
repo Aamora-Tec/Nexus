@@ -66,6 +66,56 @@ public sealed record AsaasPayment(
 {
     public bool IsPaid => Status is "CONFIRMED" or "RECEIVED" or "RECEIVED_IN_CASH";
     public bool IsOpen => Status is "PENDING" or "OVERDUE";
+
+    /// <summary>The charge waiting to be paid, oldest due date first: the one to send the person to.</summary>
+    public static AsaasPayment? OldestOpen(IEnumerable<AsaasPayment> payments) =>
+        payments.Where(p => p.IsOpen).OrderBy(p => p.DueDate).FirstOrDefault();
+}
+
+/// <summary>Dates as Asaas writes them: <c>yyyy-MM-dd</c>, and timestamps in Brasília time with no offset.</summary>
+public static class AsaasDates
+{
+    public static readonly TimeZoneInfo Brasilia = FindBrasilia();
+
+    public static string Format(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static DateOnly? Parse(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    /// <summary>Today in Brasília: what Asaas compares due dates against.</summary>
+    public static DateOnly Today(TimeProvider clock) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(clock.GetUtcNow().UtcDateTime, Brasilia));
+
+    /// <summary>"2024-06-12 16:45:03", Brasília time, to UTC.</summary>
+    public static DateTime? ParseTimestamp(string? text)
+    {
+        if (!DateTime.TryParseExact(text, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            return null;
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Brasilia);
+    }
+
+    private static TimeZoneInfo FindBrasilia()
+    {
+        foreach (var id in new[] { "America/Sao_Paulo", "E. South America Standard Time" })
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(id);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+            }
+            catch (InvalidTimeZoneException)
+            {
+            }
+        }
+
+        // No zone database at hand: Brasília has had no daylight saving since 2019.
+        return TimeZoneInfo.CreateCustomTimeZone("Brasilia", TimeSpan.FromHours(-3), "Brasília", "Brasília");
+    }
 }
 
 /// <summary>The calls Nexus makes to Asaas. Faked in tests: nothing here is reachable offline.</summary>
@@ -86,7 +136,11 @@ public interface IAsaasGateway
     /// <summary>Ends the subscription. Asaas drops its pending charges and keeps the paid ones.</summary>
     Task DeleteSubscriptionAsync(string subscriptionId, CancellationToken cancellationToken = default);
 
-    /// <summary>The charges already generated for a subscription, newest due date first.</summary>
+    /// <summary>
+    /// The charges already generated for a subscription, newest due date first, at most
+    /// <paramref name="limit"/> of them. Reads the whole list (up to Asaas's page of 100) before
+    /// cutting, so the open charge is never left out by the page order.
+    /// </summary>
     Task<IReadOnlyList<AsaasPayment>> ListPaymentsAsync(string subscriptionId, int limit, CancellationToken cancellationToken = default);
 }
 
@@ -140,7 +194,7 @@ public sealed class AsaasGateway(IHttpClientFactory httpClientFactory, IOptions<
             // The person picks Pix, boleto or card on the invoice page; the Nexus never sees a card.
             billingType = "UNDEFINED",
             value = request.Value,
-            nextDueDate = Date(request.NextDueDate),
+            nextDueDate = AsaasDates.Format(request.NextDueDate),
             cycle = request.Cycle == AsaasCycle.Yearly ? "YEARLY" : "MONTHLY",
             description = request.Description,
             externalReference = request.ExternalReference,
@@ -159,13 +213,14 @@ public sealed class AsaasGateway(IHttpClientFactory httpClientFactory, IOptions<
     public async Task<IReadOnlyList<AsaasPayment>> ListPaymentsAsync(string subscriptionId, int limit, CancellationToken cancellationToken = default)
     {
         var page = await SendAsync<ListResponse<PaymentResponse>>(HttpMethod.Get,
-            $"subscriptions/{Uri.EscapeDataString(subscriptionId)}/payments?limit={Math.Clamp(limit, 1, 100)}", null, cancellationToken);
+            $"subscriptions/{Uri.EscapeDataString(subscriptionId)}/payments?limit=100", null, cancellationToken);
 
         return page.Data
             .Where(p => !p.Deleted)
-            .Select(p => new AsaasPayment(p.Id, ParseDate(p.DueDate) ?? DateOnly.MinValue, p.Value, p.Status ?? "", p.InvoiceUrl,
-                ParseDate(p.PaymentDate ?? p.ClientPaymentDate), p.InvoiceNumber))
+            .Select(p => new AsaasPayment(p.Id, AsaasDates.Parse(p.DueDate) ?? DateOnly.MinValue, p.Value, p.Status ?? "", p.InvoiceUrl,
+                AsaasDates.Parse(p.PaymentDate ?? p.ClientPaymentDate), p.InvoiceNumber))
             .OrderByDescending(p => p.DueDate)
+            .Take(Math.Max(1, limit))
             .ToList();
     }
 
@@ -205,11 +260,6 @@ public sealed class AsaasGateway(IHttpClientFactory httpClientFactory, IOptions<
 
         return $"Asaas respondeu {(int)response.StatusCode}.";
     }
-
-    private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    private static DateOnly? ParseDate(string? text) =>
-        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     private sealed record IdResponse(string Id);
 

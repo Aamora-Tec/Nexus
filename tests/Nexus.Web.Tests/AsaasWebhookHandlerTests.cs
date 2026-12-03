@@ -27,7 +27,7 @@ public class AsaasWebhookHandlerTests
         var gateway = new FakeAsaasGateway();
         var clock = new FakeTimeProvider(Now);
         var orders = BillingTestSupport.BusinessOrders(factory, gateway, mailer, configured, withPrivateKey, clock);
-        return (new AsaasWebhookHandler(factory, Options.Create(BillingTestSupport.Asaas(configured)), orders,
+        return (new AsaasWebhookHandler(factory, Options.Create(BillingTestSupport.Asaas(configured)), gateway, orders,
             NullLogger<AsaasWebhookHandler>.Instance, clock), mailer, gateway);
     }
 
@@ -125,8 +125,9 @@ public class AsaasWebhookHandlerTests
     }
 
     // The Asaas account has webhooks for other systems too: their charges get a 200 and no change.
+    // Not recorded either: the same event may be ours, delivered before our row had the id.
     [Fact]
-    public async Task ChargeOfAnotherSystem_IsIgnored_AndStillRecorded()
+    public async Task ChargeOfAnUnknownSubscription_IsIgnored_AndNotRecorded()
     {
         var factory = TestDb.CreateFactory();
         var workspaceId = await SeedWorkspaceAsync(factory);
@@ -136,7 +137,23 @@ public class AsaasWebhookHandlerTests
         Assert.Equal(AsaasWebhookOutcome.Ignored, outcome);
         Assert.Equal(WorkspacePlan.Starter, (await LoadAsync(factory, workspaceId)).Plan);
         await using var db = factory.CreateDbContext();
-        Assert.Single(await db.AsaasWebhookEvents.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await db.AsaasWebhookEvents.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    // Asaas fires PAYMENT_CREATED while our create call is still in flight: the redelivery, after
+    // the row has the subscription id, must be looked at again.
+    [Fact]
+    public async Task EventDeliveredBeforeTheRowExists_IsAppliedWhenRedelivered()
+    {
+        var factory = TestDb.CreateFactory();
+        var (handler, _, _) = Handler(factory);
+        var payload = Confirmed("evt_1", "2026-12-03 10:00:00");
+
+        Assert.Equal(AsaasWebhookOutcome.Ignored, await Send(handler, payload));
+        var workspaceId = await SeedWorkspaceAsync(factory);
+
+        Assert.Equal(AsaasWebhookOutcome.Processed, await Send(handler, payload));
+        Assert.Equal(WorkspacePlan.Pro, (await LoadAsync(factory, workspaceId)).Plan);
     }
 
     [Theory]
@@ -219,7 +236,7 @@ public class AsaasWebhookHandlerTests
     {
         var factory = TestDb.CreateFactory();
         var workspaceId = await SeedWorkspaceAsync(factory);
-        var (handler, _, _) = Handler(factory);
+        var (handler, _, gateway) = Handler(factory);
         await Send(handler, Confirmed("evt_1", "2026-12-03 10:00:00"));
 
         await Send(handler, Event("evt_2", "PAYMENT_REFUNDED", "2026-12-10 10:00:00", "pay_1", "sub_1", "REFUNDED", "2026-12-03"));
@@ -227,6 +244,8 @@ public class AsaasWebhookHandlerTests
         var sub = await LoadAsync(factory, workspaceId);
         Assert.Equal(SubscriptionStatus.Canceled, sub.Status);
         Assert.Equal(WorkspacePlan.Starter, sub.EffectivePlan(Now.UtcDateTime));
+        // And the recurrence stops in Asaas, or it would invoice next month.
+        Assert.Equal("sub_1", Assert.Single(gateway.Deleted));
     }
 
     [Fact]
@@ -372,12 +391,53 @@ public class AsaasWebhookHandlerTests
     {
         var factory = TestDb.CreateFactory();
         var order = await BillingTestSupport.SeedOrderAsync(factory);
-        var (handler, mailer, _) = Handler(factory);
+        var (handler, mailer, gateway) = Handler(factory);
         await Send(handler, Confirmed("evt_1", "2026-12-03 10:00:00", subscriptionId: "sub_b1", paymentId: "pay_b1"));
 
         await Send(handler, Event("evt_2", "PAYMENT_REFUNDED", "2026-12-10 10:00:00", "pay_b1", "sub_b1", "REFUNDED", "2026-12-03", 9900m));
 
         Assert.Equal(BusinessOrderStatus.Canceled, (await LoadOrderAsync(factory, order.Id)).Status);
+        Assert.Equal("sub_b1", Assert.Single(gateway.Deleted));
         Assert.Contains(mailer.Sent, m => m.To == BillingTestSupport.CommercialInbox && m.Subject.Contains("estornado"));
+    }
+
+    // The CLI command in the reminder must cover the year that was just paid, not the first one.
+    [Fact]
+    public async Task RenewalPaid_WithoutPrivateKey_TheCliCommandExpiresAYearAfterTheRenewal()
+    {
+        var factory = TestDb.CreateFactory();
+        await BillingTestSupport.SeedOrderAsync(factory);
+        var (handler, mailer, _) = Handler(factory, withPrivateKey: false);
+
+        await Send(handler, Event("evt_1", "PAYMENT_CONFIRMED", "2027-12-01 10:00:00", "pay_b2", "sub_b1", "CONFIRMED", "2027-12-03", 9900m));
+
+        var mail = Assert.Single(mailer.Sent);
+        Assert.Contains("--expires 2028-12-03", mail.Text);
+    }
+
+    // A private key that does not match the embedded public key must not fail the webhook (Asaas
+    // would pause the queue): the order is paid, the key goes through the CLI.
+    [Fact]
+    public async Task IssuerFailure_LeavesTheOrderPaidPendingTheCli()
+    {
+        var factory = TestDb.CreateFactory();
+        var order = await BillingTestSupport.SeedOrderAsync(factory);
+        var mailer = new FakeMailer();
+        var gateway = new FakeAsaasGateway();
+        var (otherPrivate, _) = LicenseKeyCodec.GenerateKeyPair();
+        var issuer = new Nexus.Web.Services.Licensing.LicenseIssuer(Options.Create(
+            new Nexus.Web.Services.Licensing.LicenseOptions { PublicKey = BillingTestSupport.KeyPair.PublicKey, PrivateKey = otherPrivate }));
+        var orders = new BusinessOrderService(factory, gateway, Options.Create(BillingTestSupport.Asaas()), mailer, issuer,
+            Options.Create(new CommercialOptions { Email = BillingTestSupport.CommercialInbox }), Options.Create(new SupportOptions()),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), NullLogger<BusinessOrderService>.Instance, new FakeTimeProvider(Now));
+        var handler = new AsaasWebhookHandler(factory, Options.Create(BillingTestSupport.Asaas()), gateway, orders, NullLogger<AsaasWebhookHandler>.Instance, new FakeTimeProvider(Now));
+
+        var outcome = await Send(handler, Confirmed("evt_1", "2026-12-03 10:00:00", subscriptionId: "sub_b1", paymentId: "pay_b1"));
+
+        Assert.Equal(AsaasWebhookOutcome.Processed, outcome);
+        var saved = await LoadOrderAsync(factory, order.Id);
+        Assert.Equal((BusinessOrderStatus.PaidLicensePending, "pay_b1"), (saved.Status, saved.PaidPaymentId));
+        Assert.Null(saved.LicenseKey);
+        Assert.Contains(mailer.Sent, m => m.To == BillingTestSupport.CommercialInbox && m.Text.Contains("nexus-license issue"));
     }
 }

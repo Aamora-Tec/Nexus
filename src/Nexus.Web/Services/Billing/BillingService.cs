@@ -22,7 +22,7 @@ public sealed record BillingOverview(
     string? BillingDocument)
 {
     /// <summary>The charge waiting to be paid (the oldest one), if any.</summary>
-    public AsaasPayment? OpenPayment => Payments?.Where(p => p.IsOpen).OrderBy(p => p.DueDate).FirstOrDefault();
+    public AsaasPayment? OpenPayment => Payments is null ? null : AsaasPayment.OldestOpen(Payments);
 }
 
 /// <summary>
@@ -141,9 +141,9 @@ public class BillingService(
                 subscription.AsaasCustomerId,
                 ProMonthlyAmount(seats),
                 AsaasCycle.Monthly,
-                // Due today: the person pays now and the period starts now. Asaas refuses a past
-                // date, and the UTC date is never behind Brasília's.
-                DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime),
+                // Due today (Brasília, which is what Asaas compares against): the person pays now
+                // and the period starts now.
+                AsaasDates.Today(clock),
                 $"Nexus Pro · {workspace.Name}",
                 reference), cancellationToken);
         }
@@ -155,9 +155,15 @@ public class BillingService(
             return new CheckoutStart(null, "Não foi possível abrir o pagamento agora. Tente de novo em instantes.");
         }
 
+        // A fresh start, also after a canceled or refunded Pro whose period already ended: the
+        // old plan and period must not count until the first charge of this subscription is paid.
         subscription.Seats = seats;
+        subscription.Plan = WorkspacePlan.Starter;
         subscription.Status = SubscriptionStatus.Active;
+        subscription.CurrentPeriodStartUtc = null;
+        subscription.CurrentPeriodEndUtc = null;
         subscription.PaidPaymentId = null;
+        subscription.AsaasEventAtUtc = null;
         subscription.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(cancellationToken);
 
@@ -303,8 +309,7 @@ public class BillingService(
     {
         try
         {
-            var payments = await gateway.ListPaymentsAsync(subscriptionId, 5, cancellationToken);
-            return payments.Where(p => p.IsOpen).OrderBy(p => p.DueDate).FirstOrDefault()?.InvoiceUrl;
+            return AsaasPayment.OldestOpen(await gateway.ListPaymentsAsync(subscriptionId, PaymentsShown, cancellationToken))?.InvoiceUrl;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

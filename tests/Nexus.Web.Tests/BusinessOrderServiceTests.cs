@@ -130,6 +130,19 @@ public class BusinessOrderServiceTests
         Assert.Null(result.Order);
     }
 
+    // Today in Brasília is still today after 21:00, even though UTC has moved on.
+    [Fact]
+    public async Task StartToday_LateInTheEvening_IsAccepted()
+    {
+        var factory = TestDb.CreateFactory();
+        var service = BillingTestSupport.BusinessOrders(factory, new FakeAsaasGateway(), new FakeMailer(),
+            clock: new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 1, 30, 0, TimeSpan.Zero))); // 22:30 of 3/12 in Brasília
+
+        var result = await service.CreateAsync(Request(startsAt: new DateOnly(2026, 12, 3)), null, TestContext.Current.CancellationToken);
+
+        Assert.Null(result.Error);
+    }
+
     [Fact]
     public async Task AsaasDown_NothingIsStored()
     {

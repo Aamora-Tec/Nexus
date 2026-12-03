@@ -98,7 +98,7 @@ public class BusinessOrderService(
         }
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var today = DateOnly.FromDateTime(now);
+        var today = AsaasDates.Today(clock);
         var startsAt = request.StartsAt ?? today;
         if (startsAt < today)
         {
@@ -124,26 +124,40 @@ public class BusinessOrderService(
         };
         var reference = $"business:{order.Id}";
 
+        // The row first, the recurring charge second: an Asaas subscription with no order to
+        // match it would invoice the customer every year with nobody listening.
+        db.BusinessOrders.Add(order);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            logger.LogWarning(ex, "Identificador de licença {LicenseId} já existe (dois pedidos ao mesmo tempo?).", order.LicenseId);
+            return new BusinessOrderResult(null, "Não foi possível gerar o identificador da licença. Tente de novo.");
+        }
+
         try
         {
             order.AsaasCustomerId = await gateway.CreateCustomerAsync(new AsaasCustomerRequest(company, document, email, reference), cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
             order.AsaasSubscriptionId = await gateway.CreateSubscriptionAsync(new AsaasSubscriptionRequest(
                 order.AsaasCustomerId, tier.YearlyAmountBrl, AsaasCycle.Yearly, startsAt,
                 $"Nexus Business · {tier.Label} · licença {order.LicenseId}", reference), cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Falha ao criar o pedido Business de {Company} no Asaas.", company);
+            // Nothing recurring exists yet (the subscription is the last call), so the order can go.
+            db.BusinessOrders.Remove(order);
+            await db.SaveChangesAsync(cancellationToken);
             return new BusinessOrderResult(null, ex is AsaasApiException api ? api.Message : "O Asaas não respondeu. Tente de novo em instantes.");
         }
 
-        db.BusinessOrders.Add(order);
-        await db.SaveChangesAsync(cancellationToken);
-
         try
         {
-            var payments = await gateway.ListPaymentsAsync(order.AsaasSubscriptionId, 5, cancellationToken);
-            order.InvoiceUrl = payments.Where(p => p.IsOpen).OrderBy(p => p.DueDate).FirstOrDefault()?.InvoiceUrl;
+            order.InvoiceUrl = AsaasPayment.OldestOpen(await gateway.ListPaymentsAsync(order.AsaasSubscriptionId, 5, cancellationToken))?.InvoiceUrl;
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -162,7 +176,8 @@ public class BusinessOrderService(
 
     /// <summary>
     /// Signs the key that covers one year from <paramref name="periodStart"/> and stores it on the
-    /// order. False (and nothing stored) when this instance has no private key.
+    /// order. False (and nothing stored) when this instance has no private key, or when the key
+    /// cannot be signed: the payment still counts, and the key is then issued with the CLI.
     /// </summary>
     public bool TryIssueLicense(BusinessOrder order, DateOnly periodStart)
     {
@@ -176,14 +191,28 @@ public class BusinessOrderService(
         var claims = new LicenseClaims(order.LicenseId, order.Company, LicenseClaims.BusinessPlan, order.MaxActiveUsers,
             now, expiresAt, expiresAt + LicenseClaims.DefaultUpdateGrace);
 
-        order.LicenseKey = issuer.Issue(claims);
+        try
+        {
+            order.LicenseKey = issuer.Issue(claims);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or FormatException)
+        {
+            // A wrong License__PrivateKey must not turn a paid order into a failed webhook.
+            logger.LogError(ex, "Não foi possível assinar a licença {LicenseId}; emita pela CLI.", order.LicenseId);
+            return false;
+        }
+
         order.LicenseIssuedAtUtc = now.UtcDateTime;
         order.LicenseExpiresAtUtc = expiresAt.UtcDateTime;
         return true;
     }
 
-    /// <summary>After a payment was applied and saved: the key to the customer, the reminder to the Aamora.</summary>
-    public async Task NotifyPaidAsync(BusinessOrder order, bool licenseIssued, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// After a payment was applied and saved: the key to the customer, the reminder to the Aamora.
+    /// <paramref name="periodStart"/> is the paid charge's due date, which the CLI command in the
+    /// reminder needs when the key was not signed here.
+    /// </summary>
+    public async Task NotifyPaidAsync(BusinessOrder order, bool licenseIssued, DateOnly periodStart, CancellationToken cancellationToken = default)
     {
         if (licenseIssued)
         {
@@ -202,7 +231,7 @@ public class BusinessOrderService(
             [
                 licenseIssued
                     ? $"O Asaas confirmou o pagamento e a chave de licença {order.LicenseId} foi emitida e enviada para {order.ContactEmail}."
-                    : $"O Asaas confirmou o pagamento, mas esta instância não tem License__PrivateKey: emita a chave com `nexus-license issue --customer \"{order.Company}\" --license-id {order.LicenseId} --expires {order.StartsAt.AddYears(1):yyyy-MM-dd} {(order.MaxActiveUsers is { } max ? $"--max-users {max}" : "--unlimited")}` e mande para {order.ContactEmail}.",
+                    : $"O Asaas confirmou o pagamento, mas esta instância não tem License__PrivateKey: emita a chave com `nexus-license issue --customer \"{order.Company}\" --license-id {order.LicenseId} --expires {periodStart.AddYears(1):yyyy-MM-dd} {(order.MaxActiveUsers is { } max ? $"--max-users {max}" : "--unlimited")}` e mande para {order.ContactEmail}.",
                 "Falta o token de leitura do registro de imagens: gere um token classic com read:packages para este cliente e mande junto (docs/canal-business.md).",
             ], cancellationToken);
     }
@@ -215,7 +244,7 @@ public class BusinessOrderService(
         await SendCommercialEmailAsync(order,
             subject: $"Pedido Business estornado: {order.Company}",
             preview: "O pagamento foi estornado; o pedido está cancelado.",
-            paragraphs: [$"O Asaas estornou o pagamento do pedido {order.LicenseId}. A licença já emitida continua valendo até vencer; revogue o token do registro se for o caso."],
+            paragraphs: [$"O Asaas estornou o pagamento do pedido {order.LicenseId}. A assinatura anual foi encerrada no Asaas; a licença já emitida continua valendo até vencer; revogue o token do registro se for o caso."],
             cancellationToken);
 
     private async Task SendInvoiceEmailAsync(BusinessOrder order, bool renewal, CancellationToken cancellationToken)
