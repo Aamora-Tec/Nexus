@@ -46,7 +46,7 @@ public class LandingPricingTests
 
         Assert.DoesNotContain("em breve", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("pricing-soon", html);
-        Assert.Equal(0, Regex.Matches(html, """<span class="pricing-flag">Em breve</span>""").Count);
+        Assert.Empty(Regex.Matches(html, """<span class="pricing-flag">Em breve</span>"""));
         Assert.Contains("""<span class="pricing-flag">Mais escolhido</span>""", html);
     }
 
