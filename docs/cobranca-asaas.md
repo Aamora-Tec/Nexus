@@ -39,6 +39,11 @@ foi ligado.
    License__PrivateKey=...                           (só na nuvem da Aamora: assina as chaves Business)
    ```
 
+   **Atenção ao `$`:** a chave do Asaas começa com `$aact_...`, e o `.env` lido pelo `env_file`
+   do Docker Compose interpola `$`: a chave chegaria **vazia** ao container e a cobrança ficaria
+   desligada sem erro nenhum. No `.env` escreva `Asaas__ApiKey=$$aact_...` (dois cifrões). Para
+   conferir: `docker exec nexus-web-1 printenv Asaas__ApiKey | cut -c1-11` deve mostrar `$aact_prod_`.
+
    `License__PrivateKey` é a chave privada Ed25519 (base64) do par cuja pública está embutida em
    `LicenseOptions.AamoraPublicKey`, a mesma de `~/.nexus-license-key`. Sem ela, um pedido Business
    pago fica "pago, licença pendente" e o e-mail para o comercial traz o comando da CLI.
@@ -75,7 +80,7 @@ foi ligado.
 | Autenticação | Cabeçalho `asaas-access-token` igual a `Asaas__WebhookToken`, comparado em tempo constante. Sem cookie, sem antiforgery |
 | Idempotência | Id do evento em `AsaasWebhookEvents` (apagados em 90 dias por `DataRetentionHostedService`) |
 | Ordem | Evento mais antigo que o último aplicado à mesma assinatura é ignorado |
-| Respostas | `200` aplicado, ignorado ou duplicado (um não-2xx faz o Asaas tentar de novo e, depois de 15 falhas, **pausar a fila inteira**); `401` token inválido; `404` com a cobrança desligada |
+| Respostas | `200` aplicado, ignorado ou duplicado (um não-2xx faz o Asaas tentar de novo e, depois de 15 falhas, **pausar a fila inteira**); `401` token inválido; `404` com a cobrança desligada. Os dois últimos levam um corpo de texto: sem ele, o `UseStatusCodePagesWithReExecute` re-executaria o POST na página do Blazor e o Asaas veria `400` (#97) |
 
 Logs de entrega: no painel do Asaas, *Integrações → Webhooks → Logs*. Fila pausada se reativa lá.
 
