@@ -44,7 +44,7 @@ curl https://nexus.aamora.com.br/api/v1/workspace \
 
     Para programadores: chaves de API, rotas de tarefas, horas e check-ins, webhooks de saída,
     assistentes de IA pelo servidor MCP, receitas em C#, Python e curl, e o que o Nexus conecta
-    (Stripe, e-mail, Redis, GitHub e GitLab).
+    (Asaas, e-mail, Redis, GitHub e GitLab).
 
 -   :material-format-list-bulleted-type: [Referência da API](integracoes/api-referencia.md)
 

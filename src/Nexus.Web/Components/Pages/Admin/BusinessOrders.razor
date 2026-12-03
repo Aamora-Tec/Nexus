@@ -1,0 +1,242 @@
+@page "/admin/business"
+@attribute [ExcludeFromInteractiveRouting]
+
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using Nexus.Domain.Entities
+@using Nexus.Web.Components.Account
+@using Nexus.Web.Components.Account.Shared
+@using Nexus.Web.Services.Billing
+@using Nexus.Web.Services.Licensing
+
+@inject LicenseService License
+@inject BusinessOrderService Orders
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+
+@* Pedidos Business (#96): só administradores da instância. Cada pedido vira cliente e assinatura
+   anual no Asaas; a chave de licença é emitida quando o webhook confirma o pagamento. *@
+
+<PageTitle>Pedidos Business · Nexus</PageTitle>
+
+<div class="page-container page-container--wide">
+    <PageHeader Title="Pedidos Business" Description="Vendas da edição self-hosted cobradas pelo Asaas: a fatura vai para o contato e a chave de licença sai quando o pagamento confirma." />
+    <div class="account-content">
+        <StatusMessage Message="@message" />
+
+        @if (!Orders.IsEnabled)
+        {
+            <div class="card form-card">
+                <h2 class="form-section-title">A cobrança pelo Asaas está desligada</h2>
+                <p class="form-section-description">
+                    Configure <code>Asaas__ApiKey</code> e <code>Asaas__WebhookToken</code> nesta instância para criar pedidos.
+                    Veja <code>docs/cobranca-asaas.md</code>.
+                </p>
+            </div>
+        }
+        else
+        {
+            @if (!Orders.IssuesLicenses)
+            {
+                <div class="alert alert-warning" role="status">
+                    <span>Sem <code>License__PrivateKey</code>: quando um pedido for pago, a chave precisa ser emitida pela CLI (<code>nexus-license issue</code>). O e-mail para o comercial traz o comando pronto.</span>
+                </div>
+            }
+
+            <div class="card form-card">
+                <h2 class="form-section-title">Novo pedido</h2>
+                <p class="form-section-description">
+                    Cria o cliente e a assinatura anual no Asaas e manda a fatura por e-mail ao contato. Preços da tabela aprovada; a faixa é de usuários ativos (quem entrou nos últimos 30 dias).
+                </p>
+                <EditForm Model="Input" FormName="business-order" OnValidSubmit="CreateAsync" method="post">
+                    <DataAnnotationsValidator />
+                    <div class="form-field">
+                        <label for="order-company" class="required">Empresa (razão social)</label>
+                        <InputText id="order-company" @bind-Value="Input.Company" maxlength="@BusinessOrder.MaxCompanyLength" autocomplete="organization" />
+                        <ValidationMessage For="() => Input.Company" />
+                    </div>
+                    <div class="form-field">
+                        <label for="order-document" class="required">CNPJ (ou CPF)</label>
+                        <InputText id="order-document" @bind-Value="Input.Document" inputmode="numeric" autocomplete="off" placeholder="00.000.000/0000-00" />
+                        <ValidationMessage For="() => Input.Document" />
+                    </div>
+                    <div class="form-field">
+                        <label for="order-contact" class="required">Nome do contato</label>
+                        <InputText id="order-contact" @bind-Value="Input.ContactName" maxlength="@BusinessOrder.MaxContactNameLength" autocomplete="off" />
+                        <ValidationMessage For="() => Input.ContactName" />
+                    </div>
+                    <div class="form-field">
+                        <label for="order-email" class="required">E-mail do contato</label>
+                        <InputText id="order-email" @bind-Value="Input.ContactEmail" type="email" maxlength="@BusinessOrder.MaxEmailLength" autocomplete="off" />
+                        <ValidationMessage For="() => Input.ContactEmail" />
+                        <span class="field-hint">Recebe a fatura agora e a chave de licença quando o pagamento confirmar.</span>
+                    </div>
+                    <div class="form-field">
+                        <label for="order-tier" class="required">Faixa</label>
+                        <InputSelect id="order-tier" @bind-Value="Input.TierKey">
+                            <option value="">Selecione</option>
+                            @foreach (var tier in BusinessPricing.Tiers)
+                            {
+                                <option value="@tier.Key">@tier.Label — @tier.Price</option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="() => Input.TierKey" />
+                    </div>
+                    <div class="form-field">
+                        <label for="order-starts">Início (vencimento da primeira fatura)</label>
+                        <InputDate id="order-starts" @bind-Value="Input.StartsAt" />
+                        <span class="field-hint">Vazio = hoje. A licença vale um ano a partir desta data; a renovação vence na mesma data do ano seguinte.</span>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn"><Icon Name="plus" /> Criar pedido e enviar a fatura</button>
+                    </div>
+                </EditForm>
+            </div>
+        }
+
+        <div class="card form-card">
+            <h2 class="form-section-title">Pedidos</h2>
+            @if (orders.Count == 0)
+            {
+                <p class="form-section-description">Nenhum pedido ainda.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Empresa</th>
+                                <th>Faixa</th>
+                                <th>Início</th>
+                                <th>Situação</th>
+                                <th>Licença</th>
+                                <th><span class="sr-only">Ações</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var order in orders)
+                            {
+                                <tr class="data-table-row">
+                                    <td>
+                                        <strong>@order.Company</strong><br />
+                                        <span class="cell-muted">@order.ContactName · @order.ContactEmail · @BrazilianDocument.Format(order.Document)</span>
+                                    </td>
+                                    <td>@(BusinessPricing.ForCap(order.MaxActiveUsers)?.Label ?? "—")<br /><span class="cell-muted">@order.AmountBrl.ToString("C0", PtBr)/ano</span></td>
+                                    <td>@order.StartsAt.ToString("dd/MM/yyyy", PtBr)</td>
+                                    <td><span class="badge @StatusClass(order.Status)">@StatusLabel(order.Status)</span></td>
+                                    <td>
+                                        <code>@order.LicenseId</code>
+                                        @if (order.LicenseExpiresAtUtc is { } expires)
+                                        {
+                                            <br /><span class="cell-muted">até @expires.ToString("dd/MM/yyyy", PtBr)</span>
+                                        }
+                                        @if (order.LicenseKey is not null)
+                                        {
+                                            <details class="license-key-details">
+                                                <summary>Ver a chave</summary>
+                                                <code class="license-key">@order.LicenseKey</code>
+                                            </details>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (order.InvoiceUrl is not null && order.Status is BusinessOrderStatus.AwaitingPayment or BusinessOrderStatus.Overdue)
+                                        {
+                                            <a href="@order.InvoiceUrl" target="_blank" rel="noopener noreferrer">Fatura <Icon Name="external" Class="icon--sm" /></a>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
+    private string? message;
+    private IReadOnlyList<BusinessOrder> orders = [];
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm(FormName = "business-order")]
+    private InputModel Input { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (!License.IsAdministrator(HttpContext.User))
+        {
+            NavigationManager.NavigateTo("/not-found", replace: true);
+            return;
+        }
+
+        orders = await Orders.ListAsync(HttpContext.RequestAborted);
+    }
+
+    private string? ActorId => HttpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+    private async Task CreateAsync()
+    {
+        var result = await Orders.CreateAsync(
+            new BusinessOrderRequest(Input.Company, Input.Document, Input.ContactName, Input.ContactEmail, Input.TierKey, Input.StartsAt),
+            ActorId, HttpContext.RequestAborted);
+
+        if (result.Order is null)
+        {
+            message = "Erro: " + result.Error;
+            return;
+        }
+
+        RedirectManager.RedirectToCurrentPageWithStatus(
+            $"Pedido {result.Order.LicenseId} criado. " + (result.Order.InvoiceUrl is null
+                ? "A fatura ainda não apareceu no Asaas; recarregue em instantes."
+                : $"A fatura foi enviada para {result.Order.ContactEmail}."), HttpContext);
+    }
+
+    private static string StatusLabel(BusinessOrderStatus status) => status switch
+    {
+        BusinessOrderStatus.AwaitingPayment => "aguardando pagamento",
+        BusinessOrderStatus.Paid => "pago · licença emitida",
+        BusinessOrderStatus.PaidLicensePending => "pago · emitir licença",
+        BusinessOrderStatus.Overdue => "fatura vencida",
+        BusinessOrderStatus.Canceled => "cancelado",
+        _ => status.ToString(),
+    };
+
+    private static string StatusClass(BusinessOrderStatus status) => status switch
+    {
+        BusinessOrderStatus.Paid => "badge-status-done",
+        BusinessOrderStatus.AwaitingPayment or BusinessOrderStatus.PaidLicensePending => "badge-status-inprogress",
+        _ => "badge-status-todo",
+    };
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe a empresa.")]
+        [StringLength(BusinessOrder.MaxCompanyLength)]
+        public string? Company { get; set; }
+
+        [Required(ErrorMessage = "Informe o CNPJ ou CPF.")]
+        public string? Document { get; set; }
+
+        [Required(ErrorMessage = "Informe o nome do contato.")]
+        [StringLength(BusinessOrder.MaxContactNameLength)]
+        public string? ContactName { get; set; }
+
+        [Required(ErrorMessage = "Informe o e-mail do contato.")]
+        [EmailAddress(ErrorMessage = "E-mail inválido.")]
+        [StringLength(BusinessOrder.MaxEmailLength)]
+        public string? ContactEmail { get; set; }
+
+        [Required(ErrorMessage = "Escolha a faixa.")]
+        public string? TierKey { get; set; }
+
+        public DateOnly? StartsAt { get; set; }
+    }
+}

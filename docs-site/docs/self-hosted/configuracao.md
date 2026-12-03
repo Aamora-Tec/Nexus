@@ -43,7 +43,7 @@ Detalhes, avaliação e vencimento: [Licença](licenca.md).
 |---|---|
 | `Plans__EnforceLimits` | `true` aplica os limites de plano (membros, workspaces, recursos pagos). Numa instalação Business fica `false`: tudo liberado em todos os workspaces |
 | `Plans__UnlimitedAccounts__0`, `__1`... | E-mails de contas nunca limitadas, mesmo com `EnforceLimits` ligado |
-| `Stripe__SecretKey`, `Stripe__WebhookSecret`, `Stripe__ProPriceId` | Só para a oferta em nuvem; numa instalação self-hosted ficam vazias e a cobrança fica desligada |
+| `Asaas__ApiKey`, `Asaas__WebhookToken` | Só para a oferta em nuvem; numa instalação self-hosted ficam vazias e a cobrança fica desligada |
 | `Support__Email`, `Support__WhatsAppNumber`, `Commercial__Email` | Contatos de suporte e comercial mostrados nas telas. Já vêm na imagem com os da Aamora, que é quem atende; não precisa mudar |
 
 ## Integrações
@@ -149,9 +149,8 @@ services:
       # Contas nunca limitadas mesmo com EnforceLimits true.
       # Plans__UnlimitedAccounts__0: ti@suaempresa.com.br
       # Cobrança da oferta em nuvem: desligada (já vêm vazias na imagem).
-      # Stripe__SecretKey: ""
-      # Stripe__WebhookSecret: ""
-      # Stripe__ProPriceId: ""
+      # Asaas__ApiKey: ""
+      # Asaas__WebhookToken: ""
 
       # ----- Contatos mostrados nas telas (já vêm na imagem com os da Aamora, que atende o suporte) -----
       # Support__Email: suportenexus@aamora.com.br

@@ -47,7 +47,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<RunningTimer> RunningTimers => Set<RunningTimer>();
     public DbSet<CommercialContact> CommercialContacts => Set<CommercialContact>();
-    public DbSet<StripeWebhookEvent> StripeWebhookEvents => Set<StripeWebhookEvent>();
+    public DbSet<AsaasWebhookEvent> AsaasWebhookEvents => Set<AsaasWebhookEvent>();
+    public DbSet<BusinessOrder> BusinessOrders => Set<BusinessOrder>();
     public DbSet<InstanceSetting> InstanceSettings => Set<InstanceSetting>();
 
     protected override void OnModelCreating(ModelBuilder builder)

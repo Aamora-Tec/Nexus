@@ -1,7 +1,7 @@
 # Integrações do Nexus
 
 Esta seção da wiki é para **quem vai programar contra o Nexus** ou operar o que ele conecta: um
-ERP que cria tarefas, o Stripe que cobra os planos, o servidor de e-mail, o Redis, os monitores
+ERP que cria tarefas, o Asaas que cobra os planos, o servidor de e-mail, o Redis, os monitores
 de disponibilidade e os dois repositórios que se espelham.
 
 ## Mapa
@@ -10,12 +10,12 @@ de disponibilidade e os dois repositórios que se espelham.
 flowchart LR
     subgraph Entram["Entram no Nexus"]
         ERP["ERP / scripts\n(API de integração)"]
-        Stripe["Stripe\n(webhook de cobrança)"]
+        Asaas["Asaas\n(webhook de cobrança)"]
         Monitor["Monitores\n(/health, /version)"]
     end
     subgraph Nexus["Nexus.Web"]
         API["/api/v1"]
-        Hook["/stripe/webhook"]
+        Hook["/asaas/webhook"]
         Health["/health/live · /health/ready"]
     end
     subgraph Saem["O Nexus usa"]
@@ -24,7 +24,7 @@ flowchart LR
         PG[("PostgreSQL")]
     end
     ERP -->|chave de API| API
-    Stripe -->|assinatura do evento| Hook
+    Asaas -->|token do webhook| Hook
     Monitor --> Health
     Nexus --> SMTP
     Nexus --> Redis
@@ -40,7 +40,7 @@ flowchart LR
 | **Webhooks de saída** (o Nexus avisa o ERP quando a tarefa muda) | saída | [Webhooks de saída](webhooks.md) | `Services/Webhooks/`, `BackgroundServices/WebhookDeliveryHostedService.cs` |
 | **Assistentes de IA** (Claude, ChatGPT, Copilot pelo servidor MCP) | entrada | [Assistentes de IA (MCP)](mcp.md) | `src/Nexus.Web/Mcp/NexusTools.cs` |
 | **Feed iCal** (tarefas no calendário da pessoa) | saída | [Calendário](../guia/calendario.md) | `Services/CalendarFeedService.cs` |
-| **Stripe** (cobrança do plano Pro) | entrada (webhook) e saída (Checkout, portal) | [Stripe](stripe.md) | `src/Nexus.Web/Services/Billing/` |
+| **Asaas** (cobrança do Pro e do Business) | entrada (webhook) e saída (clientes, assinaturas, faturas) | [Asaas](asaas.md) | `src/Nexus.Web/Services/Billing/` |
 | **E-mail** (confirmação, convites, atribuições, prazos) | saída | [E-mail, Redis e Monitoramento](infraestrutura.md) | `src/Nexus.Web/Services/Mailer.cs` |
 | **Redis** (tempo real com mais de uma instância) | infraestrutura | [E-mail, Redis e Monitoramento](infraestrutura.md) | `src/Nexus.Web/Services/Backplane/` |
 | **Health checks e versão** | entrada (monitores) | [E-mail, Redis e Monitoramento](infraestrutura.md) | `Program.cs` |
@@ -48,11 +48,11 @@ flowchart LR
 
 ## Regras que valem para todas
 
-- **Nada de segredo no repositório.** Chaves do Stripe, senha do banco, string do Redis e
+- **Nada de segredo no repositório.** Chave do Asaas, senha do banco, string do Redis e
   credenciais de SMTP entram por variável de ambiente do container (`Secao__Chave`). O que está em
   `appsettings.Production.json` é só o esqueleto.
 - **Quem entra se autentica no próprio canal.** A API usa chave de API por workspace; o webhook do
-  Stripe usa a assinatura do evento; os health checks são anônimos de propósito e não revelam nada
+  Asaas usa o token do webhook; os health checks são anônimos de propósito e não revelam nada
   além de um status. Nenhum deles usa o cookie de login.
 - **Isolamento por workspace.** Uma chave de API só enxerga o workspace em que foi criada. Não existe
   chave "global".

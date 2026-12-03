@@ -66,7 +66,7 @@ para isso não valia a pena.
 | `UPLOADS_PATH` | Pasta dos anexos (volume persistente) |
 | `AUDIT_LOG_RETENTION_DAYS`, `NOTIFICATION_RETENTION_DAYS`, `COMMERCIAL_CONTACT_RETENTION_DAYS` | Retenção aplicada pelo job diário (LGPD) |
 | `DataProtection__CertificatePath` / `__CertificatePassword` | Certificado que cifra o anel de chaves (cookies, antiforgery). Sem ele, Windows usa DPAPI; em Linux sem certificado o app **se recusa a subir**, a não ser com `DataProtection__AllowUnprotectedKeys=true` (só local) |
-| `Stripe__*` | Ver [Stripe](stripe.md) |
+| `Asaas__*` | Ver [Asaas](asaas.md) |
 | `Smtp__*`, `Redis__ConnectionString` | Acima |
 | `Support__Email`, `Support__WhatsAppNumber`, `Commercial__Email` | Contatos mostrados nas telas e destino do formulário comercial |
 | `Plans__EnforceLimits`, `Plans__UnlimitedAccounts` | Limites de plano |

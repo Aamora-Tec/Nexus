@@ -61,11 +61,11 @@ public class DataRetentionHostedService(
                 .Where(c => c.CreatedAtUtc < commercialContactCutoff)
                 .ExecuteDeleteAsync(ct);
 
-            // Processed Stripe event ids only guard against redelivery, which Stripe stops after
-            // three days of retries; 90 days is ample and keeps the table small. No personal data.
-            var stripeEventCutoff = DateTime.UtcNow.AddDays(-90);
-            await db.StripeWebhookEvents
-                .Where(e => e.ProcessedAtUtc < stripeEventCutoff)
+            // Processed Asaas event ids only guard against redelivery, which Asaas gives up on
+            // after about a day of retries; 90 days is ample and keeps the table small. No personal data.
+            var asaasEventCutoff = DateTime.UtcNow.AddDays(-90);
+            await db.AsaasWebhookEvents
+                .Where(e => e.ProcessedAtUtc < asaasEventCutoff)
                 .ExecuteDeleteAsync(ct);
 
             // Entregas de webhook (#75) existem para a aba Integrações mostrar o que foi avisado ao

@@ -1,8 +1,7 @@
-using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using Nexus.Domain.Entities;
 using Nexus.Infrastructure.Data;
 using Nexus.Web.Services;
@@ -11,61 +10,20 @@ using Nexus.Web.Services.Billing;
 namespace Nexus.Web.Tests;
 
 /// <summary>
-/// Covers starting a Pro subscription and keeping its seats in step (#50), and the Owner's
-/// "Plano e cobrança" page — overview, invoices and Stripe's customer portal (#54) — with Stripe faked.
+/// Covers starting, pricing and canceling a Pro subscription in Asaas (#96) and the Owner's
+/// "Plano e cobrança" page — overview and charges (#54) — with Asaas faked.
 /// </summary>
 public class BillingServiceTests
 {
-    private sealed class FakeNavigationManager : NavigationManager
-    {
-        public FakeNavigationManager() => Initialize("https://nexus.test/", "https://nexus.test/");
-    }
+    private static readonly DateTimeOffset Now = new(2026, 12, 3, 12, 0, 0, TimeSpan.Zero);
 
-    private sealed class FakeGateway : IStripeGateway
-    {
-        public List<StripeCheckoutRequest> Checkouts { get; } = [];
-        public List<(string SubscriptionId, int Seats)> SeatUpdates { get; } = [];
-        public List<(string CustomerId, string ReturnUrl)> Portals { get; } = [];
-        public List<StripeInvoice> Invoices { get; } = [];
-        public bool Offline { get; set; }
+    private static BillingService Service(IDbContextFactory<AppDbContext> factory, FakeAsaasGateway gateway, bool configured = true) =>
+        new(factory, gateway, Options.Create(BillingTestSupport.Asaas(configured)), new WorkspacePlanService(factory),
+            NullLogger<BillingService>.Instance, new FakeTimeProvider(Now), new AuditLogService(factory));
 
-        public Task<string> CreateCheckoutUrlAsync(StripeCheckoutRequest request, CancellationToken cancellationToken = default)
-        {
-            Checkouts.Add(request);
-            return Task.FromResult("https://checkout.stripe.com/c/pay/cs_test");
-        }
-
-        public Task UpdateSeatsAsync(string subscriptionId, int seats, CancellationToken cancellationToken = default)
-        {
-            SeatUpdates.Add((subscriptionId, seats));
-            return Task.CompletedTask;
-        }
-
-        public Task<string> CreatePortalUrlAsync(string customerId, string returnUrl, CancellationToken cancellationToken = default)
-        {
-            Portals.Add((customerId, returnUrl));
-            return Task.FromResult("https://billing.stripe.com/p/session/test");
-        }
-
-        public Task<IReadOnlyList<StripeInvoice>> ListInvoicesAsync(string customerId, int limit, CancellationToken cancellationToken = default) =>
-            Offline
-                ? throw new HttpRequestException("Stripe fora do ar")
-                : Task.FromResult<IReadOnlyList<StripeInvoice>>(Invoices.Take(limit).ToList());
-    }
-
-    private static BillingService Service(IDbContextFactory<AppDbContext> factory, FakeGateway gateway, bool configured = true)
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["PUBLIC_BASE_URL"] = "https://nexus.aamora.com.br" })
-            .Build();
-        return new BillingService(factory, gateway,
-            Options.Create(configured ? new StripeOptions { SecretKey = "sk_test_x", WebhookSecret = "whsec_x", ProPriceId = "price_pro" } : new StripeOptions()),
-            new WorkspacePlanService(factory),
-            new PublicUrlBuilder(config, new FakeNavigationManager()),
-            NullLogger<BillingService>.Instance);
-    }
-
-    private static async Task<(Guid WorkspaceId, string OwnerId, string MemberId)> SeedAsync(IDbContextFactory<AppDbContext> factory, int extraMembers = 1, string? stripeSubscriptionId = null, int seats = 1, string? stripeCustomerId = null)
+    private static async Task<(Guid WorkspaceId, string OwnerId, string MemberId)> SeedAsync(IDbContextFactory<AppDbContext> factory,
+        int extraMembers = 1, string? asaasSubscriptionId = null, int seats = 1, string? asaasCustomerId = null,
+        WorkspacePlan? plan = null, SubscriptionStatus status = SubscriptionStatus.Active, DateTime? periodEndUtc = null)
     {
         var workspaceId = Guid.NewGuid();
         var ownerId = Guid.NewGuid().ToString();
@@ -79,11 +37,12 @@ public class BillingServiceTests
             Subscription = new WorkspaceSubscription
             {
                 WorkspaceId = workspaceId,
-                Plan = stripeSubscriptionId is null ? WorkspacePlan.Starter : WorkspacePlan.Pro,
-                Status = SubscriptionStatus.Active,
+                Plan = plan ?? (asaasSubscriptionId is null ? WorkspacePlan.Starter : WorkspacePlan.Pro),
+                Status = status,
                 Seats = seats,
-                StripeSubscriptionId = stripeSubscriptionId,
-                StripeCustomerId = stripeCustomerId,
+                AsaasSubscriptionId = asaasSubscriptionId,
+                AsaasCustomerId = asaasCustomerId,
+                CurrentPeriodEndUtc = periodEndUtc,
             }
         });
         db.Users.Add(new ApplicationUser { Id = ownerId, Email = "dono@example.com", UserName = "dono@example.com", DisplayName = "Dono" });
@@ -97,189 +56,283 @@ public class BillingServiceTests
         return (workspaceId, ownerId, memberId);
     }
 
+    private static async Task<WorkspaceSubscription> LoadAsync(IDbContextFactory<AppDbContext> factory, Guid workspaceId)
+    {
+        await using var db = factory.CreateDbContext();
+        return await db.WorkspaceSubscriptions.SingleAsync(s => s.WorkspaceId == workspaceId, TestContext.Current.CancellationToken);
+    }
+
     [Fact]
-    public async Task Owner_StartsCheckout_ForEveryMemberAsASeat()
+    public async Task Owner_StartsTheSubscription_AndIsSentToTheFirstInvoice()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
+        var gateway = new FakeAsaasGateway();
+        gateway.Payments.Add(BillingTestSupport.Payment("pay_1", "PENDING", new DateOnly(2026, 12, 3)));
         var (workspaceId, ownerId, _) = await SeedAsync(factory, extraMembers: 3);
+        var ct = TestContext.Current.CancellationToken;
 
-        var start = await Service(factory, gateway).StartCheckoutAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
+        var start = await Service(factory, gateway).StartSubscriptionAsync(workspaceId, ownerId, " Acme Ltda ", BillingTestSupport.ValidCnpj, ct);
 
-        Assert.Equal("https://checkout.stripe.com/c/pay/cs_test", start.Url);
-        var request = Assert.Single(gateway.Checkouts);
-        Assert.Equal((workspaceId, 4, "dono@example.com"), (request.WorkspaceId, request.Seats, request.CustomerEmail));
-        Assert.StartsWith("https://nexus.aamora.com.br/", request.SuccessUrl);
-        Assert.Contains($"/workspaces/{workspaceId}/billing", request.SuccessUrl);
-        Assert.Contains("assinatura=ok", request.SuccessUrl);
+        Assert.Null(start.Error);
+        Assert.Equal("https://sandbox.asaas.com/i/pay_1", start.Url);
+        var customer = Assert.Single(gateway.Customers);
+        Assert.Equal(("Acme Ltda", "11222333000181", "dono@example.com", $"workspace:{workspaceId}"), (customer.Name, customer.CpfCnpj, customer.Email, customer.ExternalReference));
+        var subscription = Assert.Single(gateway.Subscriptions);
+        Assert.Equal(("cus_1", 149m, AsaasCycle.Monthly, new DateOnly(2026, 12, 3)), (subscription.CustomerId, subscription.Value, subscription.Cycle, subscription.NextDueDate));
+        Assert.Equal($"workspace:{workspaceId}", subscription.ExternalReference);
+
+        var sub = await LoadAsync(factory, workspaceId);
+        Assert.Equal(("cus_1", "sub_1", "Acme Ltda", "11222333000181", 4), (sub.AsaasCustomerId, sub.AsaasSubscriptionId, sub.BillingName, sub.BillingDocument, sub.Seats));
+        // Not Pro until the webhook says the invoice was paid.
+        Assert.Equal(WorkspacePlan.Starter, sub.Plan);
+    }
+
+    [Theory]
+    [InlineData("Acme", "123")]
+    [InlineData("Acme", "111.111.111-11")]
+    [InlineData("Acme", "11.222.333/0001-82")]
+    [InlineData("", "11.222.333/0001-81")]
+    public async Task BadBillingData_IsRefused_BeforeAsaasIsCalled(string name, string document)
+    {
+        var factory = TestDb.CreateFactory();
+        var gateway = new FakeAsaasGateway();
+        var (workspaceId, ownerId, _) = await SeedAsync(factory);
+
+        var start = await Service(factory, gateway).StartSubscriptionAsync(workspaceId, ownerId, name, document, TestContext.Current.CancellationToken);
+
+        Assert.Null(start.Url);
+        Assert.NotNull(start.Error);
+        Assert.Empty(gateway.Customers);
+        Assert.Empty(gateway.Subscriptions);
     }
 
     [Fact]
     public async Task NonOwner_CannotCommitTheWorkspaceToACharge()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
+        var gateway = new FakeAsaasGateway();
         var (workspaceId, _, memberId) = await SeedAsync(factory);
 
-        var start = await Service(factory, gateway).StartCheckoutAsync(workspaceId, memberId, TestContext.Current.CancellationToken);
+        var start = await Service(factory, gateway).StartSubscriptionAsync(workspaceId, memberId, "Acme", BillingTestSupport.ValidCpf, TestContext.Current.CancellationToken);
 
         Assert.Null(start.Url);
         Assert.NotNull(start.Error);
-        Assert.Empty(gateway.Checkouts);
+        Assert.Empty(gateway.Subscriptions);
     }
 
     [Fact]
-    public async Task BillingOff_DoesNotTalkToStripe()
+    public async Task BillingOff_DoesNotTalkToAsaas()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
+        var gateway = new FakeAsaasGateway();
         var (workspaceId, ownerId, _) = await SeedAsync(factory);
         var service = Service(factory, gateway, configured: false);
+        var ct = TestContext.Current.CancellationToken;
 
         Assert.False(service.IsEnabled);
-        Assert.Null((await service.StartCheckoutAsync(workspaceId, ownerId, TestContext.Current.CancellationToken)).Url);
-        await service.SyncSeatsAsync(workspaceId, TestContext.Current.CancellationToken);
-        Assert.Empty(gateway.Checkouts);
-        Assert.Empty(gateway.SeatUpdates);
+        Assert.Null((await service.StartSubscriptionAsync(workspaceId, ownerId, "Acme", BillingTestSupport.ValidCpf, ct)).Url);
+        await service.SyncSeatsAsync(workspaceId, ct);
+        Assert.False((await service.CancelAsync(workspaceId, ownerId, ct)).Ok);
+        Assert.Empty(gateway.Subscriptions);
+        Assert.Empty(gateway.ValueUpdates);
+        Assert.Empty(gateway.Deleted);
     }
 
     [Fact]
     public async Task AlreadyPro_DoesNotStartAnotherSubscription()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
-        var (workspaceId, ownerId, _) = await SeedAsync(factory, stripeSubscriptionId: "sub_1", seats: 2);
+        var gateway = new FakeAsaasGateway();
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, asaasSubscriptionId: "sub_1", seats: 2);
 
-        var start = await Service(factory, gateway).StartCheckoutAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
+        var start = await Service(factory, gateway).StartSubscriptionAsync(workspaceId, ownerId, "Acme", BillingTestSupport.ValidCpf, TestContext.Current.CancellationToken);
 
         Assert.Null(start.Url);
-        Assert.Empty(gateway.Checkouts);
+        Assert.Empty(gateway.Subscriptions);
+    }
+
+    // Clicking "Assinar" twice while the first invoice is still open must not open a second
+    // subscription: the person is sent back to the same invoice.
+    [Fact]
+    public async Task SubscriptionAwaitingItsFirstPayment_ReturnsTheSameInvoice()
+    {
+        var factory = TestDb.CreateFactory();
+        var gateway = new FakeAsaasGateway();
+        gateway.Payments.Add(BillingTestSupport.Payment("pay_1", "PENDING", new DateOnly(2026, 12, 3)));
+        var (workspaceId, ownerId, _) = await SeedAsync(factory);
+        var service = Service(factory, gateway);
+        var ct = TestContext.Current.CancellationToken;
+
+        var first = await service.StartSubscriptionAsync(workspaceId, ownerId, "Acme", BillingTestSupport.ValidCpf, ct);
+        var second = await service.StartSubscriptionAsync(workspaceId, ownerId, "Acme", BillingTestSupport.ValidCpf, ct);
+
+        Assert.Equal(first.Url, second.Url);
+        Assert.Single(gateway.Subscriptions);
+        Assert.Single(gateway.Customers);
     }
 
     [Fact]
-    public async Task PayingWorkspace_SeatsFollowTheMemberCount()
+    public async Task AsaasDown_WhileSubscribing_KeepsTheCustomerForTheRetry()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
-        var (workspaceId, _, _) = await SeedAsync(factory, extraMembers: 11, stripeSubscriptionId: "sub_1", seats: 10);
+        var gateway = new FakeAsaasGateway();
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, asaasCustomerId: "cus_old");
+        gateway.Offline = true;
+
+        var start = await Service(factory, gateway).StartSubscriptionAsync(workspaceId, ownerId, "Acme", BillingTestSupport.ValidCpf, TestContext.Current.CancellationToken);
+
+        Assert.Null(start.Url);
+        Assert.NotNull(start.Error);
+        var sub = await LoadAsync(factory, workspaceId);
+        Assert.Equal("cus_old", sub.AsaasCustomerId);
+        Assert.Null(sub.AsaasSubscriptionId);
+    }
+
+    [Fact]
+    public async Task PayingWorkspace_TheValueFollowsTheMemberCount()
+    {
+        var factory = TestDb.CreateFactory();
+        var gateway = new FakeAsaasGateway();
+        var (workspaceId, _, _) = await SeedAsync(factory, extraMembers: 11, asaasSubscriptionId: "sub_1", seats: 10);
         var service = Service(factory, gateway);
         var ct = TestContext.Current.CancellationToken;
 
         await service.SyncSeatsAsync(workspaceId, ct);
         await service.SyncSeatsAsync(workspaceId, ct); // already in step: no second call
 
-        Assert.Equal(("sub_1", 12), Assert.Single(gateway.SeatUpdates));
-        await using var db = factory.CreateDbContext();
-        Assert.Equal(12, (await db.WorkspaceSubscriptions.SingleAsync(s => s.WorkspaceId == workspaceId, ct)).Seats);
+        Assert.Equal(("sub_1", 178.80m), Assert.Single(gateway.ValueUpdates));
+        Assert.Equal(12, (await LoadAsync(factory, workspaceId)).Seats);
     }
 
     [Fact]
-    public async Task StarterWorkspace_HasNoSeatsToSync()
+    public async Task StarterWorkspace_HasNoValueToSync()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
+        var gateway = new FakeAsaasGateway();
         var (workspaceId, _, _) = await SeedAsync(factory, extraMembers: 4);
 
         await Service(factory, gateway).SyncSeatsAsync(workspaceId, TestContext.Current.CancellationToken);
 
-        Assert.Empty(gateway.SeatUpdates);
+        Assert.Empty(gateway.ValueUpdates);
+    }
+
+    // #54: cancel keeps Pro until the paid period ends; nothing else has to run for the
+    // workspace to become Starter afterwards.
+    [Fact]
+    public async Task Owner_Cancels_AsaasSubscriptionIsRemoved_ProLastsUntilThePeriodEnds()
+    {
+        var factory = TestDb.CreateFactory();
+        var gateway = new FakeAsaasGateway();
+        var periodEnd = Now.AddDays(20).UtcDateTime;
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, asaasSubscriptionId: "sub_1", seats: 2, asaasCustomerId: "cus_1", periodEndUtc: periodEnd);
+
+        var (ok, message) = await Service(factory, gateway).CancelAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
+
+        Assert.True(ok, message);
+        Assert.Equal("sub_1", Assert.Single(gateway.Deleted));
+        var sub = await LoadAsync(factory, workspaceId);
+        Assert.Equal(SubscriptionStatus.Canceled, sub.Status);
+        Assert.Equal(WorkspacePlan.Pro, sub.EffectivePlan(periodEnd.AddSeconds(-1)));
+        Assert.Equal(WorkspacePlan.Starter, sub.EffectivePlan(periodEnd));
     }
 
     [Fact]
-    public async Task Owner_OpensTheStripePortal_ComingBackToTheBillingPage()
+    public async Task CancelBeforeTheFirstPayment_ForgetsTheSubscription_SoANewOneCanStart()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
-        var (workspaceId, ownerId, _) = await SeedAsync(factory, stripeSubscriptionId: "sub_1", seats: 2, stripeCustomerId: "cus_1");
+        var gateway = new FakeAsaasGateway();
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, asaasSubscriptionId: "sub_1", plan: WorkspacePlan.Starter);
 
-        var portal = await Service(factory, gateway).OpenPortalAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
+        var (ok, _) = await Service(factory, gateway).CancelAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
 
-        Assert.Equal("https://billing.stripe.com/p/session/test", portal.Url);
-        var (customerId, returnUrl) = Assert.Single(gateway.Portals);
-        Assert.Equal("cus_1", customerId);
-        Assert.Equal($"https://nexus.aamora.com.br/workspaces/{workspaceId}/billing", returnUrl);
+        Assert.True(ok);
+        var sub = await LoadAsync(factory, workspaceId);
+        Assert.Null(sub.AsaasSubscriptionId);
+        Assert.Equal(WorkspacePlan.Starter, sub.EffectivePlan(Now.UtcDateTime));
     }
 
     [Fact]
-    public async Task NonOwner_SeesNoBillingAndCannotOpenThePortal()
+    public async Task NonOwner_SeesNoBilling_AndCannotCancel()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
-        var (workspaceId, _, memberId) = await SeedAsync(factory, stripeSubscriptionId: "sub_1", seats: 2, stripeCustomerId: "cus_1");
+        var gateway = new FakeAsaasGateway();
+        var (workspaceId, _, memberId) = await SeedAsync(factory, asaasSubscriptionId: "sub_1", seats: 2, asaasCustomerId: "cus_1");
         var service = Service(factory, gateway);
         var ct = TestContext.Current.CancellationToken;
 
         Assert.Null(await service.GetOverviewAsync(workspaceId, memberId, ct));
-        var portal = await service.OpenPortalAsync(workspaceId, memberId, ct);
+        var (ok, _) = await service.CancelAsync(workspaceId, memberId, ct);
 
-        Assert.Null(portal.Url);
-        Assert.NotNull(portal.Error);
-        Assert.Empty(gateway.Portals);
+        Assert.False(ok);
+        Assert.Empty(gateway.Deleted);
     }
 
     [Fact]
-    public async Task WorkspaceThatNeverPaid_HasNothingToManage()
+    public async Task WorkspaceThatNeverSubscribed_HasNothingToCancel()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
+        var gateway = new FakeAsaasGateway();
         var (workspaceId, ownerId, _) = await SeedAsync(factory);
         var service = Service(factory, gateway);
         var ct = TestContext.Current.CancellationToken;
 
         var overview = await service.GetOverviewAsync(workspaceId, ownerId, ct);
-        var portal = await service.OpenPortalAsync(workspaceId, ownerId, ct);
+        var (ok, _) = await service.CancelAsync(workspaceId, ownerId, ct);
 
         Assert.NotNull(overview);
-        Assert.False(overview.CanManageInStripe);
+        Assert.False(overview.HasSubscription);
         Assert.Equal(WorkspacePlan.Starter, overview.Plan.EffectivePlan);
-        Assert.Null(portal.Url);
-        Assert.Empty(gateway.Portals);
+        Assert.False(ok);
+        Assert.Empty(gateway.Deleted);
     }
 
     [Fact]
-    public async Task Overview_ListsTheInvoices_AndCountsTheMembers()
+    public async Task Overview_ListsTheCharges_AndCountsTheMembers()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway();
-        gateway.Invoices.Add(new StripeInvoice("NX-0002", new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc), 14900, "brl", "paid", "https://invoice.stripe.com/i/2"));
-        var (workspaceId, ownerId, _) = await SeedAsync(factory, extraMembers: 2, stripeSubscriptionId: "sub_1", seats: 3, stripeCustomerId: "cus_1");
+        var gateway = new FakeAsaasGateway();
+        gateway.Payments.Add(BillingTestSupport.Payment("pay_2", "PENDING", new DateOnly(2027, 1, 3)));
+        gateway.Payments.Add(BillingTestSupport.Payment("pay_1", "RECEIVED", new DateOnly(2026, 12, 3)));
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, extraMembers: 2, asaasSubscriptionId: "sub_1", seats: 3, asaasCustomerId: "cus_1");
 
         var overview = await Service(factory, gateway).GetOverviewAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
 
         Assert.NotNull(overview);
-        Assert.True(overview.CanManageInStripe);
+        Assert.True(overview.HasSubscription);
         Assert.Equal(3, overview.Members);
         Assert.Equal(WorkspacePlan.Pro, overview.Plan.EffectivePlan);
-        Assert.Equal("NX-0002", Assert.Single(overview.Invoices!).Number);
+        Assert.Equal(2, overview.Payments!.Count);
+        Assert.Equal("pay_2", overview.OpenPayment!.Id);
     }
 
-    // The page must still open when Stripe does not answer: the plan comes from our own table.
+    // The page must still open when Asaas does not answer: the plan comes from our own table.
     [Fact]
-    public async Task StripeDown_TheOverviewStillLoads_WithoutInvoices()
+    public async Task AsaasDown_TheOverviewStillLoads_WithoutCharges()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway { Offline = true };
-        var (workspaceId, ownerId, _) = await SeedAsync(factory, stripeSubscriptionId: "sub_1", seats: 2, stripeCustomerId: "cus_1");
+        var gateway = new FakeAsaasGateway { Offline = true };
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, asaasSubscriptionId: "sub_1", seats: 2, asaasCustomerId: "cus_1");
 
         var overview = await Service(factory, gateway).GetOverviewAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
 
         Assert.NotNull(overview);
-        Assert.Null(overview.Invoices);
+        Assert.Null(overview.Payments);
+        Assert.Null(overview.OpenPayment);
         Assert.Equal(WorkspacePlan.Pro, overview.Plan.EffectivePlan);
     }
 
     [Fact]
-    public async Task BillingOff_TheOverviewNeverCallsStripe()
+    public async Task BillingOff_TheOverviewNeverCallsAsaas()
     {
         var factory = TestDb.CreateFactory();
-        var gateway = new FakeGateway { Offline = true };
-        var (workspaceId, ownerId, _) = await SeedAsync(factory, stripeSubscriptionId: "sub_1", seats: 2, stripeCustomerId: "cus_1");
+        var gateway = new FakeAsaasGateway { Offline = true };
+        var (workspaceId, ownerId, _) = await SeedAsync(factory, asaasSubscriptionId: "sub_1", seats: 2, asaasCustomerId: "cus_1");
 
         var overview = await Service(factory, gateway, configured: false).GetOverviewAsync(workspaceId, ownerId, TestContext.Current.CancellationToken);
 
         Assert.NotNull(overview);
-        Assert.False(overview.CanManageInStripe);
-        Assert.Empty(overview.Invoices!);
+        Assert.False(overview.HasSubscription);
+        Assert.Empty(overview.Payments!);
     }
 
     [Theory]
@@ -289,4 +342,34 @@ public class BillingServiceTests
     [InlineData(15, 223.50)]
     public void ProMonthlyAmount_IsTheBasePlusEachPersonOverTen(int seats, double expected) =>
         Assert.Equal((decimal)expected, BillingService.ProMonthlyAmount(seats));
+
+    // An overdue renewal keeps Pro for the grace period after the paid month, then drops it.
+    [Fact]
+    public void PastDue_KeepsPro_ForTheGracePeriod_ThenStarter()
+    {
+        var end = new DateTime(2027, 1, 3, 0, 0, 0, DateTimeKind.Utc);
+        var sub = new WorkspaceSubscription { Plan = WorkspacePlan.Pro, Status = SubscriptionStatus.PastDue, CurrentPeriodEndUtc = end };
+
+        Assert.Equal(WorkspacePlan.Pro, sub.EffectivePlan(end.AddDays(6)));
+        Assert.Equal(WorkspacePlan.Starter, sub.EffectivePlan(end.AddDays(7)));
+    }
+
+    [Theory]
+    [InlineData("529.982.247-25", "52998224725")]
+    [InlineData("52998224725", "52998224725")]
+    [InlineData("11.222.333/0001-81", "11222333000181")]
+    [InlineData("529.982.247-26", null)]
+    [InlineData("111.111.111-11", null)]
+    [InlineData("11.222.333/0001-82", null)]
+    [InlineData("", null)]
+    [InlineData("abc", null)]
+    public void BrazilianDocument_AcceptsOnlyRealCpfAndCnpj(string text, string? expected) =>
+        Assert.Equal(expected, BrazilianDocument.Normalize(text));
+
+    [Theory]
+    [InlineData("52998224725", "529.982.247-25")]
+    [InlineData("11222333000181", "11.222.333/0001-81")]
+    [InlineData(null, "")]
+    public void BrazilianDocument_FormatsForTheScreens(string? digits, string expected) =>
+        Assert.Equal(expected, BrazilianDocument.Format(digits));
 }
