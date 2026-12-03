@@ -300,6 +300,27 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Nexus.Domain.Entities.AsaasWebhookEvent", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProcessedAtUtc");
+
+                    b.ToTable("AsaasWebhookEvents");
+                });
+
             modelBuilder.Entity("Nexus.Domain.Entities.AuditLogEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -332,6 +353,106 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.HasIndex("Action", "CreatedAtUtc");
 
                     b.ToTable("AuditLogEntries");
+                });
+
+            modelBuilder.Entity("Nexus.Domain.Entities.BusinessOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AmountBrl")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("AsaasCustomerId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("AsaasEventAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AsaasSubscriptionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Company")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ContactEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("ContactName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)");
+
+                    b.Property<string>("InvoiceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("LicenseExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LicenseId")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime?>("LicenseIssuedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LicenseKey")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int?>("MaxActiveUsers")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaidPaymentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("StartsAt")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AsaasSubscriptionId")
+                        .IsUnique()
+                        .HasFilter("\"AsaasSubscriptionId\" IS NOT NULL");
+
+                    b.HasIndex("CreatedAtUtc");
+
+                    b.HasIndex("LicenseId")
+                        .IsUnique();
+
+                    b.ToTable("BusinessOrders");
                 });
 
             modelBuilder.Entity("Nexus.Domain.Entities.ChatConversation", b =>
@@ -1005,27 +1126,6 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.ToTable("StatusTransitions");
                 });
 
-            modelBuilder.Entity("Nexus.Domain.Entities.StripeWebhookEvent", b =>
-                {
-                    b.Property<string>("Id")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<DateTime>("ProcessedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ProcessedAtUtc");
-
-                    b.ToTable("StripeWebhookEvents");
-                });
-
             modelBuilder.Entity("Nexus.Domain.Entities.TaskList", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1681,6 +1781,25 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AsaasCustomerId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("AsaasEventAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AsaasSubscriptionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("BillingDocument")
+                        .HasMaxLength(14)
+                        .HasColumnType("character varying(14)");
+
+                    b.Property<string>("BillingName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -1689,6 +1808,10 @@ namespace Nexus.Infrastructure.Data.Migrations
 
                     b.Property<DateTime?>("CurrentPeriodStartUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaidPaymentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<int>("Plan")
                         .HasColumnType("integer");
@@ -1699,25 +1822,14 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.Property<string>("StripeCustomerId")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<DateTime?>("StripeEventAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("StripeSubscriptionId")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("WorkspaceId");
 
-                    b.HasIndex("StripeSubscriptionId")
+                    b.HasIndex("AsaasSubscriptionId")
                         .IsUnique()
-                        .HasFilter("\"StripeSubscriptionId\" IS NOT NULL");
+                        .HasFilter("\"AsaasSubscriptionId\" IS NOT NULL");
 
                     b.ToTable("WorkspaceSubscriptions");
                 });

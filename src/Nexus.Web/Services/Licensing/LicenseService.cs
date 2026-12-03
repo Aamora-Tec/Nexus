@@ -31,6 +31,13 @@ public sealed class LicenseOptions
 
     public string PublicKey { get; set; } = AamoraPublicKey;
 
+    /// <summary>
+    /// Chave privada (Ed25519, base64) que assina as chaves emitidas quando o Asaas confirma o
+    /// pagamento de um pedido Business (#96). Só na nuvem da Aamora, por variável de ambiente;
+    /// vazia, o pedido fica "pago, licença pendente" e a emissão é pela CLI.
+    /// </summary>
+    public string? PrivateKey { get; set; }
+
     /// <summary>Dias de uso sem chave, contados da primeira subida da instância.</summary>
     public int TrialDays { get; set; } = 30;
 

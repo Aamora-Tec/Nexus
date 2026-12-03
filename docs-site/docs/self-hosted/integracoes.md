@@ -24,7 +24,7 @@ notificações.
 ## Planos e chaves
 
 Numa instalação Business `Plans__EnforceLimits` fica `false`: API, MCP, webhooks, sprints, Gantt
-e tudo mais ficam liberados em **todos** os workspaces, sem assinatura nem Stripe. As chaves de
+e tudo mais ficam liberados em **todos** os workspaces, sem assinatura nem Asaas. As chaves de
 API continuam por workspace, em **Configurações do workspace → Integrações** (Owner ou Admin),
 com escopo de leitura ou leitura e escrita; os webhooks ficam na mesma tela. As regras de limite
 (120 chamadas por minuto por chave, 20 chaves por workspace) valem igual.
@@ -66,8 +66,8 @@ isso em produção.
 
 ## O que não se aplica
 
-- **Stripe** (cobrança do plano Pro na nuvem): fica desligado; as variáveis `Stripe__*` ficam
-  vazias e `/stripe/webhook` responde `404`.
+- **Asaas** (cobrança dos planos na nuvem): fica desligado; as variáveis `Asaas__*` ficam
+  vazias e `/asaas/webhook` responde `404`.
 - **GitHub ↔ GitLab**: é o fluxo de desenvolvimento do próprio Nexus, não da sua instalação.
 - `Docs__SiteUrl` libera o site de documentação da Aamora a ler a especificação OpenAPI da
   instância (só `GET`). Já vem na imagem; não precisa mudar.

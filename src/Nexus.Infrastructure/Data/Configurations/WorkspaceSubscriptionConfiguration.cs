@@ -17,13 +17,16 @@ public class WorkspaceSubscriptionConfiguration : IEntityTypeConfiguration<Works
             .HasForeignKey<WorkspaceSubscription>(s => s.WorkspaceId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.Property(s => s.StripeCustomerId).HasMaxLength(100);
-        builder.Property(s => s.StripeSubscriptionId).HasMaxLength(100);
+        builder.Property(s => s.BillingName).HasMaxLength(WorkspaceSubscription.MaxBillingNameLength);
+        builder.Property(s => s.BillingDocument).HasMaxLength(WorkspaceSubscription.MaxBillingDocumentLength);
+        builder.Property(s => s.AsaasCustomerId).HasMaxLength(100);
+        builder.Property(s => s.AsaasSubscriptionId).HasMaxLength(100);
+        builder.Property(s => s.PaidPaymentId).HasMaxLength(100);
 
-        // Webhooks find the workspace by the Stripe subscription; one subscription pays for one
+        // Webhooks find the workspace by the Asaas subscription; one subscription pays for one
         // workspace.
-        builder.HasIndex(s => s.StripeSubscriptionId)
+        builder.HasIndex(s => s.AsaasSubscriptionId)
             .IsUnique()
-            .HasFilter("\"StripeSubscriptionId\" IS NOT NULL");
+            .HasFilter("\"AsaasSubscriptionId\" IS NOT NULL");
     }
 }

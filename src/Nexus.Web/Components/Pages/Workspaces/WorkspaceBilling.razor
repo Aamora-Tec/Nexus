@@ -14,9 +14,9 @@
 @inject NavigationContextService NavContext
 @inject BillingService Billing
 
-@* Plano e cobrança (#54): só o dono vê o que o workspace paga e muda a assinatura. Trocar o
-   cartão, ver faturas antigas e cancelar acontecem no portal do cliente do Stripe; o plano
-   aqui só muda quando o webhook do Stripe confirma. *@
+@* Plano e cobrança (#54, #96): só o dono vê o que o workspace paga e muda a assinatura. Pagar
+   acontece na fatura do Asaas (Pix, boleto ou cartão); cancelar e ver as cobranças acontecem
+   aqui; o plano só muda quando o webhook do Asaas confirma o pagamento. *@
 
 <PageTitle>Plano e cobrança · @(workspaceName ?? "Workspace") · Nexus</PageTitle>
 
@@ -38,6 +38,8 @@
         var sub = plan.Subscription;
         var paidPlanRunning = plan.EffectivePlan != WorkspacePlan.Starter && !plan.OwnedByUnlimitedAccount;
         var cancelScheduled = paidPlanRunning && sub is { Status: SubscriptionStatus.Canceled };
+        var awaitingFirstPayment = !paidPlanRunning && overview.HasSubscription && sub is { Plan: WorkspacePlan.Starter, Status: SubscriptionStatus.Active };
+        var openPayment = overview.OpenPayment;
 
         <PageHeader Title="Plano e cobrança">
             <Breadcrumbs>
@@ -53,6 +55,10 @@
             {
                 <div class="alert alert-danger" role="alert"><Icon Name="alert-circle" /> <span>@error</span></div>
             }
+            @if (!string.IsNullOrEmpty(notice))
+            {
+                <div class="alert alert-info" role="status"><Icon Name="info" /> <span>@notice</span></div>
+            }
 
             <section class="card" aria-labelledby="current-plan-title">
                 <h2 id="current-plan-title" class="form-section-title">Plano atual <span class="badge badge--accent">@PlanName(plan.EffectivePlan)</span></h2>
@@ -61,23 +67,38 @@
                 {
                     <p class="form-section-description">O dono deste workspace é uma conta sem limites: todos os recursos estão liberados, sem depender de plano nem de cobrança.</p>
                 }
-                else if (Assinatura == "ok" && plan.EffectivePlan == WorkspacePlan.Starter)
+                else if (awaitingFirstPayment)
                 {
-                    <div class="alert alert-info" role="status"><Icon Name="info" /> <span>Pagamento recebido. O plano Pro aparece aqui assim que o Stripe confirmar, em poucos segundos — recarregue a página se ainda não mudou.</span></div>
+                    <div class="alert alert-info" role="status">
+                        <Icon Name="info" />
+                        <span>
+                            A assinatura foi criada e está aguardando o pagamento da primeira fatura. O plano Pro aparece aqui assim que o Asaas confirmar: na hora com Pix ou cartão, em até dois dias úteis com boleto.
+                            @if (openPayment?.InvoiceUrl is { } pendingUrl)
+                            {
+                                <a href="@pendingUrl" target="_blank" rel="noopener noreferrer">Abrir a fatura <Icon Name="external" Class="icon--sm" /></a>
+                            }
+                        </span>
+                    </div>
                 }
 
                 @if (cancelScheduled)
                 {
                     <div class="alert alert-warning" role="status">
                         <Icon Name="alert-circle" />
-                        <span>Assinatura cancelada. O Pro continua até <strong>@Date(sub!.CurrentPeriodEndUtc)</strong>; depois o workspace volta ao Starter. Mudou de ideia? Reative em "Gerenciar assinatura".</span>
+                        <span>Assinatura cancelada. O Pro continua até <strong>@Date(sub!.CurrentPeriodEndUtc)</strong>; depois o workspace volta ao Starter. Para continuar, assine de novo quando o período terminar.</span>
                     </div>
                 }
                 else if (paidPlanRunning && sub is { Status: SubscriptionStatus.PastDue })
                 {
                     <div class="alert alert-warning" role="status">
                         <Icon Name="alert-circle" />
-                        <span>O último pagamento não passou. O Stripe vai tentar de novo nos próximos dias e o Pro continua enquanto isso — atualize o cartão em "Gerenciar assinatura".</span>
+                        <span>
+                            A última cobrança venceu sem pagamento. O Pro continua até <strong>@Date(sub.CurrentPeriodEndUtc?.Add(WorkspaceSubscription.PastDueGrace))</strong>; pague a fatura em aberto para seguir no plano.
+                            @if (openPayment?.InvoiceUrl is { } overdueUrl)
+                            {
+                                <a href="@overdueUrl" target="_blank" rel="noopener noreferrer">Pagar agora <Icon Name="external" Class="icon--sm" /></a>
+                            }
+                        </span>
                     </div>
                 }
                 else if (!paidPlanRunning && sub is { Status: SubscriptionStatus.Canceled, CurrentPeriodEndUtc: { } endedAt } && !plan.OwnedByUnlimitedAccount)
@@ -90,34 +111,56 @@
                     <li><Icon Name="@(plan.Capabilities.IncludesSprintsGanttAndBurndown ? "check" : "lock")" Class="icon--sm" /> Sprints, Gantt e burndown @(plan.Capabilities.IncludesSprintsGanttAndBurndown ? "incluídos" : "no plano Pro")</li>
                     @if (paidPlanRunning && !cancelScheduled && sub?.CurrentPeriodEndUtc is { } nextCharge)
                     {
-                        <li><Icon Name="calendar" Class="icon--sm" /> Próxima cobrança em @Date(nextCharge): cerca de @Money(BillingService.ProMonthlyAmount(sub.Seats)) para @sub.Seats @(sub.Seats == 1 ? "pessoa" : "pessoas")</li>
+                        <li><Icon Name="calendar" Class="icon--sm" /> Próxima cobrança em @Date(nextCharge): @Money(BillingService.ProMonthlyAmount(sub.Seats)) para @sub.Seats @(sub.Seats == 1 ? "pessoa" : "pessoas")</li>
+                    }
+                    @if (overview.BillingName is not null && !plan.OwnedByUnlimitedAccount)
+                    {
+                        <li><Icon Name="user" Class="icon--sm" /> Cobrado de @overview.BillingName (@BrazilianDocument.Format(overview.BillingDocument))</li>
                     }
                 </ul>
 
                 @if (!plan.OwnedByUnlimitedAccount)
                 {
                     <p class="form-section-description billing-price">
-                        Pro: @BillingService.ProBasePrice por mês com até @BillingService.ProIncludedSeats pessoas, e @BillingService.ProExtraSeatPrice por pessoa a mais. Quem entra ou sai do workspace muda o valor, proporcional ao mês.
+                        Pro: @BillingService.ProBasePrice por mês com até @BillingService.ProIncludedSeats pessoas, e @BillingService.ProExtraSeatPrice por pessoa a mais. Quem entra ou sai do workspace muda o valor a partir da cobrança seguinte. Pagamento por Pix, boleto ou cartão, na fatura do Asaas.
                     </p>
                 }
 
+                @if (CanSubscribe(plan) && !awaitingFirstPayment)
+                {
+                    <div class="form-section">
+                        <h3 class="form-section-title">Dados de cobrança</h3>
+                        <p class="form-section-description">O Asaas emite a fatura em nome de quem paga. Nenhum dado de cartão passa pelo Nexus.</p>
+                        <div class="form-field">
+                            <label for="billing-name" class="required">Nome ou razão social</label>
+                            <input id="billing-name" class="form-control" @bind="billingName" maxlength="@WorkspaceSubscription.MaxBillingNameLength" autocomplete="organization" placeholder="Empresa Ltda. ou seu nome" />
+                        </div>
+                        <div class="form-field">
+                            <label for="billing-document" class="required">CPF ou CNPJ</label>
+                            <input id="billing-document" class="form-control" @bind="billingDocument" inputmode="numeric" autocomplete="off" placeholder="00.000.000/0000-00" />
+                        </div>
+                    </div>
+                }
+
                 <div class="form-actions">
-                    @if (CanSubscribe(plan))
+                    @if (CanSubscribe(plan) && !awaitingFirstPayment)
                     {
-                        <button type="button" class="btn @(isRedirecting ? "is-loading" : "")" disabled="@isRedirecting" @onclick="StartCheckoutAsync">Assinar o Pro</button>
+                        <button type="button" class="btn @(isWorking ? "is-loading" : "")" disabled="@isWorking" @onclick="StartSubscriptionAsync">Assinar o Pro</button>
                     }
-                    @if (overview.CanManageInStripe && !plan.OwnedByUnlimitedAccount)
+                    @if (overview.HasSubscription && sub is { Status: not SubscriptionStatus.Canceled } && !plan.OwnedByUnlimitedAccount)
                     {
-                        <button type="button" class="btn @(CanSubscribe(plan) ? "btn-secondary" : "") @(isRedirecting ? "is-loading" : "")" disabled="@isRedirecting" @onclick="OpenPortalAsync">
-                            <Icon Name="external" /> Gerenciar assinatura
-                        </button>
+                        @if (confirmingCancel)
+                        {
+                            <button type="button" class="btn btn-danger @(isWorking ? "is-loading" : "")" disabled="@isWorking" @onclick="CancelAsync">Confirmar o cancelamento</button>
+                            <button type="button" class="btn btn-secondary" disabled="@isWorking" @onclick="() => confirmingCancel = false">Voltar</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-secondary" disabled="@isWorking" @onclick="() => confirmingCancel = true">Cancelar assinatura</button>
+                        }
                     }
                 </div>
-                @if (overview.CanManageInStripe && !plan.OwnedByUnlimitedAccount)
-                {
-                    <p class="cell-muted billing-hint">Abre o portal seguro do Stripe: trocar o cartão, baixar faturas e cancelar.</p>
-                }
-                else if (!Billing.IsEnabled && !plan.OwnedByUnlimitedAccount)
+                @if (!Billing.IsEnabled && !plan.OwnedByUnlimitedAccount)
                 {
                     <p class="cell-muted billing-hint">Durante o lançamento, todos os recursos estão liberados. A assinatura do Pro estará disponível em breve.</p>
                 }
@@ -150,17 +193,17 @@
                 </section>
             }
 
-            @if (overview.CanManageInStripe)
+            @if (overview.HasSubscription)
             {
                 <section class="card" aria-labelledby="invoices-title">
-                    <h2 id="invoices-title" class="form-section-title">Faturas</h2>
-                    @if (overview.Invoices is null)
+                    <h2 id="invoices-title" class="form-section-title">Cobranças</h2>
+                    @if (overview.Payments is null)
                     {
-                        <p class="form-section-description">Não foi possível buscar as faturas agora. Elas também estão em "Gerenciar assinatura".</p>
+                        <p class="form-section-description">Não foi possível buscar as cobranças agora. Recarregue a página em instantes.</p>
                     }
-                    else if (overview.Invoices.Count == 0)
+                    else if (overview.Payments.Count == 0)
                     {
-                        <p class="form-section-description">Nenhuma fatura ainda.</p>
+                        <p class="form-section-description">Nenhuma cobrança ainda.</p>
                     }
                     else
                     {
@@ -168,7 +211,7 @@
                             <table class="data-table">
                                 <thead>
                                     <tr>
-                                        <th>Data</th>
+                                        <th>Vencimento</th>
                                         <th>Número</th>
                                         <th>Valor</th>
                                         <th>Situação</th>
@@ -176,17 +219,17 @@
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    @foreach (var invoice in overview.Invoices)
+                                    @foreach (var payment in overview.Payments)
                                     {
                                         <tr class="data-table-row">
-                                            <td>@Date(invoice.CreatedUtc)</td>
-                                            <td>@(invoice.Number ?? "—")</td>
-                                            <td>@InvoiceAmount(invoice)</td>
-                                            <td>@InvoiceStatus(invoice.Status)</td>
+                                            <td>@payment.DueDate.ToString("dd/MM/yyyy", PtBr)</td>
+                                            <td>@(payment.InvoiceNumber ?? "—")</td>
+                                            <td>@Money(payment.Value)</td>
+                                            <td>@PaymentStatus(payment)</td>
                                             <td>
-                                                @if (invoice.Url is not null)
+                                                @if (payment.InvoiceUrl is not null)
                                                 {
-                                                    <a href="@invoice.Url" target="_blank" rel="noopener noreferrer">Ver fatura <Icon Name="external" Class="icon--sm" /></a>
+                                                    <a href="@payment.InvoiceUrl" target="_blank" rel="noopener noreferrer">@(payment.IsOpen ? "Pagar" : "Ver fatura") <Icon Name="external" Class="icon--sm" /></a>
                                                 }
                                             </td>
                                         </tr>
@@ -208,18 +251,17 @@
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
-    // Back from Stripe Checkout (?assinatura=ok). Says nothing about the payment: the plan only
-    // changes when Stripe's webhook confirms it.
-    [SupplyParameterFromQuery]
-    public string? Assinatura { get; set; }
-
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
 
     private BillingOverview? overview;
     private string? workspaceName;
     private bool notOwner;
-    private bool isRedirecting;
+    private bool isWorking;
+    private bool confirmingCancel;
     private string? error;
+    private string? notice;
+    private string? billingName;
+    private string? billingDocument;
     private Guid? loadedWorkspaceId;
 
     private bool CanSubscribe(WorkspacePlanInfo plan) =>
@@ -229,7 +271,11 @@
     {
         if (loadedWorkspaceId == WorkspaceId) return;
         loadedWorkspaceId = WorkspaceId;
+        await LoadAsync();
+    }
 
+    private async Task LoadAsync()
+    {
         notOwner = false;
         overview = null;
 
@@ -245,6 +291,9 @@
             return;
         }
 
+        billingName ??= overview.BillingName;
+        billingDocument ??= BrazilianDocument.Format(overview.BillingDocument);
+
         await using var db = await DbFactory.CreateDbContextAsync();
         workspaceName = await db.Workspaces.Where(w => w.Id == WorkspaceId).Select(w => w.Name).FirstOrDefaultAsync();
         if (workspaceName is not null)
@@ -259,21 +308,18 @@
         return authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
     }
 
-    private Task StartCheckoutAsync() =>
-        RedirectAsync(userId => Billing.StartCheckoutAsync(WorkspaceId, userId));
-
-    private Task OpenPortalAsync() =>
-        RedirectAsync(userId => Billing.OpenPortalAsync(WorkspaceId, userId));
-
-    // Both buttons go to a page hosted by Stripe; the service re-checks that this user is still
-    // the Owner, since the circuit may have outlived a change of ownership.
-    private async Task RedirectAsync(Func<string, Task<CheckoutStart>> start)
+    // Goes to the invoice page hosted by Asaas; the service re-checks that this user is still the
+    // Owner, since the circuit may have outlived a change of ownership.
+    private async Task StartSubscriptionAsync()
     {
-        isRedirecting = true;
+        isWorking = true;
         error = null;
+        notice = null;
 
         var userId = await UserIdAsync();
-        var result = userId is null ? new CheckoutStart(null, "Entre de novo para continuar.") : await start(userId);
+        var result = userId is null
+            ? new CheckoutStart(null, "Entre de novo para continuar.")
+            : await Billing.StartSubscriptionAsync(WorkspaceId, userId, billingName, billingDocument);
 
         if (result.Url is not null)
         {
@@ -282,7 +328,25 @@
         }
 
         error = result.Error;
-        isRedirecting = false;
+        isWorking = false;
+        await LoadAsync();
+    }
+
+    private async Task CancelAsync()
+    {
+        isWorking = true;
+        error = null;
+        notice = null;
+
+        var userId = await UserIdAsync();
+        var (ok, message) = userId is null
+            ? (false, "Entre de novo para continuar.")
+            : await Billing.CancelAsync(WorkspaceId, userId);
+
+        if (ok) notice = message; else error = message;
+        confirmingCancel = false;
+        isWorking = false;
+        await LoadAsync();
     }
 
     private static string PlanName(WorkspacePlan p) => p switch
@@ -297,18 +361,15 @@
 
     private static string Money(decimal amount) => amount.ToString("C", PtBr);
 
-    private static string InvoiceAmount(StripeInvoice invoice) =>
-        string.Equals(invoice.Currency, "brl", StringComparison.OrdinalIgnoreCase)
-            ? Money(invoice.Total / 100m)
-            : $"{invoice.Total / 100m:0.00} {invoice.Currency.ToUpperInvariant()}";
-
-    private static string InvoiceStatus(string? status) => status switch
+    private static string PaymentStatus(AsaasPayment payment) => payment.Status switch
     {
-        "paid" => "Paga",
-        "open" => "Em aberto",
-        "void" => "Anulada",
-        "uncollectible" => "Não paga",
-        "draft" => "Em preparação",
-        _ => status ?? "—"
+        "PENDING" => "Em aberto",
+        "CONFIRMED" or "RECEIVED" or "RECEIVED_IN_CASH" => "Paga",
+        "OVERDUE" => "Vencida",
+        "REFUNDED" => "Estornada",
+        "REFUND_REQUESTED" or "REFUND_IN_PROGRESS" => "Estorno em andamento",
+        "CHARGEBACK_REQUESTED" or "CHARGEBACK_DISPUTE" or "AWAITING_CHARGEBACK_REVERSAL" => "Contestada",
+        "AWAITING_RISK_ANALYSIS" => "Em análise",
+        var other => other,
     };
 }

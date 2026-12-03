@@ -18,9 +18,9 @@ O plano é do **workspace**, não da conta: dois workspaces seus podem estar em 
 
 ## Assinar e gerenciar
 
-Em **Configurações → Plano e cobrança** (só o Owner). O pagamento é pelo Stripe, com cartão; o
-Nexus não vê os dados do cartão. Pelo mesmo lugar dá para trocar o cartão, baixar faturas e
-cancelar. O cancelamento vale no fim do período pago: até lá tudo continua funcionando, e depois
+Em **Configurações → Plano e cobrança** (só o Owner). O pagamento é pelo Asaas, por Pix, boleto
+ou cartão, na fatura emitida por ele; o Nexus não vê os dados do cartão. Pelo mesmo lugar dá para
+ver as faturas e cancelar. O cancelamento vale no fim do período pago: até lá tudo continua funcionando, e depois
 o workspace volta ao Starter sem perder nada.
 
 ## Business self-hosted
@@ -36,6 +36,9 @@ pré-paga por faixa de **usuários ativos** (quem entrou no Nexus nos últimos 3
 | Até 250 | R$ 34.900 | R$ 11,60 |
 | Ilimitado | R$ 59.900 | |
 
+- Contratação: pelo contato comercial. A fatura anual chega por e-mail (Asaas: Pix, boleto ou
+  cartão) e a chave de licença `NXL-...` chega por e-mail assim que o pagamento é confirmado; a
+  renovação repete o ciclo um ano depois.
 - Passou da faixa: a instalação continua; só contas novas esperam a faixa seguinte. A troca de
   faixa no meio do ano cobra a diferença proporcional.
 - Licença vencida continua funcionando; o que para são as atualizações (ver

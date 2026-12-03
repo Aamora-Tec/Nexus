@@ -49,7 +49,6 @@
     <!-- Backplane entre instancias: pub/sub do chat e contador do rate limiter compartilhado
          (ver Services/Backplane). So e usado quando Redis:ConnectionString esta configurado. -->
     <PackageReference Include="StackExchange.Redis" Version="2.8.24" />
-    <PackageReference Include="Stripe.net" Version="53.0.0" />
   </ItemGroup>
 
   <ItemGroup>
