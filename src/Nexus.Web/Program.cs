@@ -486,7 +486,8 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 // Nexus login — so the request is trusted only when the asaas-access-token header matches the
 // token set when the webhook was created (AsaasWebhookHandler). 200 for anything valid, even
 // what we ignore: a non-2xx makes Asaas retry and, after fifteen failures, pause the whole
-// queue. 401 for a bad token; 404 while billing is off.
+// queue. 401 for a bad token; 404 while billing is off — both with a body, or the status-code
+// pages middleware would re-execute them as a POST to the Blazor router and answer 400 (#97).
 app.MapPost("/asaas/webhook", async (HttpRequest request, Nexus.Web.Services.Billing.AsaasWebhookHandler handler, CancellationToken ct) =>
 {
     using var reader = new StreamReader(request.Body);
@@ -494,8 +495,8 @@ app.MapPost("/asaas/webhook", async (HttpRequest request, Nexus.Web.Services.Bil
     var outcome = await handler.HandleAsync(payload, request.Headers["asaas-access-token"], ct);
     return outcome switch
     {
-        Nexus.Web.Services.Billing.AsaasWebhookOutcome.InvalidToken => Results.Unauthorized(),
-        Nexus.Web.Services.Billing.AsaasWebhookOutcome.NotConfigured => Results.NotFound(),
+        Nexus.Web.Services.Billing.AsaasWebhookOutcome.InvalidToken => Results.Text("token inválido", statusCode: StatusCodes.Status401Unauthorized),
+        Nexus.Web.Services.Billing.AsaasWebhookOutcome.NotConfigured => Results.Text("cobrança desligada", statusCode: StatusCodes.Status404NotFound),
         _ => Results.Ok(),
     };
 }).AllowAnonymous().DisableAntiforgery();

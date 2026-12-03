@@ -53,6 +53,10 @@ Asaas__WebhookToken=...                           (32 a 255 caracteres, o mesmo 
 Asaas__BaseUrl=https://api-sandbox.asaas.com/v3   (só para testar; o padrão é a produção)
 ```
 
+!!! warning "A chave começa com `$`"
+    No `.env` lido pelo `env_file` do Docker Compose, `$` é interpolado e a chave chegaria vazia ao
+    container. Escreva `Asaas__ApiKey=$$aact_...`, com dois cifrões.
+
 Preços no código, não no Asaas: **R$ 149/mês com até 10 pessoas + R$ 14,90 por pessoa extra**
 (`BillingService`) e as faixas anuais do Business (`BusinessPricing`). O Nexus calcula o valor e o
 informa à assinatura; como o Asaas não faz proporcional, uma mudança no time vale a partir da
