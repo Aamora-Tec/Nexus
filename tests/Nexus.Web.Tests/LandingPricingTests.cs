@@ -10,9 +10,9 @@ namespace Nexus.Web.Tests;
 /// Cobre os textos de planos da landing (#51).
 /// </summary>
 /// <remarks>
-/// A página pública é a primeira promessa que o visitante lê. Enquanto não existem limites,
-/// cobrança, cancelamento nem canal de suporte, ela não pode prometer nada disso como se já
-/// funcionasse — o que depende das issues de planos aparece como "em breve".
+/// A página pública é a primeira promessa que o visitante lê. Com limites (#52/#53), cobrança
+/// pelo Asaas (#96) e login pelo Active Directory no ar, ela não pode mais falar em lançamento
+/// nem marcar os planos pagos como "em breve" (#98).
 /// </remarks>
 public class LandingPricingTests
 {
@@ -29,21 +29,25 @@ public class LandingPricingTests
     }
 
     [Fact]
-    public async Task Landing_SaysBillingIsNotActiveYet()
+    public async Task Landing_SaysThePaidPlansAreLive()
     {
         var html = await RenderLandingAsync();
 
-        Assert.Contains("grátis e sem limites", html);
-        Assert.Contains("A cobrança ainda não está ativa", html);
+        Assert.Contains("Comece de graça no Starter", html);
+        Assert.Contains("cobrados pelo Asaas", html);
+        Assert.DoesNotContain("grátis e sem limites", html);
+        Assert.DoesNotContain("ainda não está ativa", html);
     }
 
     [Fact]
-    public async Task PaidPlans_AreFlaggedAsComingSoon()
+    public async Task PaidPlans_HaveNoComingSoonFlags()
     {
         var html = await RenderLandingAsync();
 
-        Assert.Equal(2, Regex.Matches(html, """<span class="pricing-flag">Em breve</span>""").Count);
-        Assert.Contains("""Suporte prioritário <span class="pricing-soon">em breve</span>""", html);
+        Assert.DoesNotContain("em breve", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("pricing-soon", html);
+        Assert.Empty(Regex.Matches(html, """<span class="pricing-flag">Em breve</span>"""));
+        Assert.Contains("""<span class="pricing-flag">Mais escolhido</span>""", html);
     }
 
     /// <summary>
