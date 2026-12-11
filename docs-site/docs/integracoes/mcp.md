@@ -66,6 +66,12 @@ disparam normalmente.
 | `create_doc` | Cria uma página de texto | sim |
 | `update_doc` | Renomeia ou substitui o texto de um documento | sim |
 | `delete_doc` | Exclui um documento; exige `confirm: true` | sim |
+| `list_webhooks` | Webhooks de saída (Owner/Admin) | sim |
+| `create_webhook` | Cadastra um webhook; devolve o segredo uma vez (Owner/Admin) | sim |
+| `set_webhook_active` | Pausa ou reativa um webhook (Owner/Admin) | sim |
+| `delete_webhook` | Exclui um webhook; exige `confirm: true` (Owner/Admin) | sim |
+| `list_webhook_deliveries` | Últimas entregas de um webhook (Owner/Admin) | sim |
+| `test_webhook` | Envia um ping de teste (Owner/Admin) | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |

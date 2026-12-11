@@ -82,6 +82,7 @@ public static class IntegrationApiEndpoints
         api.MapCustomFields();
         api.MapSprints();
         api.MapDocs();
+        api.MapWebhooks();
 
         return app;
     }

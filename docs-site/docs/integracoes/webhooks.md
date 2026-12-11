@@ -19,6 +19,10 @@
 | Histórico | Últimas 20 entregas na tela, com "reenviar"; guardadas por 30 dias |
 | Planos | Os mesmos da API: Pro e Business |
 
+Dá para cadastrar pela tela (Configurações → Integrações) ou pela API, com
+[`POST /api/v1/webhooks`](api-referencia.md#post-webhooks), para montar uma integração sem abrir
+o Nexus.
+
 ## Eventos
 
 | `type` | Quando | Traz em `previous` |

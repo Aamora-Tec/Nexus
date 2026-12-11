@@ -56,6 +56,12 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--post">POST</span> | [`/docs`](#post-docs) | Cria uma página de texto |
 | <span class="nx-verb nx-verb--patch">PATCH</span> | [`/docs/{id}`](#patch-doc) | Edita um documento |
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/docs/{id}?confirm=true`](#delete-doc) | Exclui um documento |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/webhooks`](#get-webhooks) | Webhooks de saída (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/webhooks`](#post-webhooks) | Cadastra um webhook (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/webhooks/{id}`](#patch-webhook) | Pausa ou reativa (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/webhooks/{id}?confirm=true`](#delete-webhook) | Exclui um webhook (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/webhooks/{id}/deliveries`](#get-webhook-deliveries) | Últimas entregas (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/webhooks/{id}/test`](#post-webhook-test) | Envia um ping de teste (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -517,6 +523,66 @@ alteração da API entra depois da dela, como uma edição a mais.
 Exclusão definitiva. A chave exclui os documentos de quem a gerou; os de outras pessoas, só se
 quem gerou a chave for Owner ou Admin (`403` nos outros casos). Mensagens de chat que citavam o
 documento perdem o link.
+
+## Webhooks
+
+O mesmo cadastro da aba **Configurações → Integrações**, para montar uma integração sem abrir a
+tela. Como lá, tudo é de Owner ou Admin, **inclusive listar** (a lista mostra para onde os dados
+do workspace vão): chave de leitura e escrita gerada por quem ainda é Owner ou Admin. O que cada
+evento traz e como validar a assinatura está em [Webhooks de saída](webhooks.md).
+
+### <span class="nx-verb nx-verb--get">GET</span> `/webhooks` { #get-webhooks }
+
+```json
+[ { "id": "...", "name": "ERP", "url": "https://erp.acme.com.br/nexus", "events": ["task.created", "task.deleted"],
+    "isActive": true, "pausedAtUtc": null, "consecutiveFailures": 0, "createdAtUtc": "...", "lastDeliveryAtUtc": "..." } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/webhooks` { #post-webhooks }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 80 caracteres |
+| `url` | sim | `https`, endereço público (nada de `localhost` ou rede interna), até 500 caracteres |
+| `events` | sim | Pelo menos um: `task.created`, `task.updated`, `task.status_changed`, `task.assignee_changed`, `task.deleted`, `task.restored`, `comment.created`, `comment.updated`, `comment.deleted` |
+
+=== "Resposta 201"
+
+    ```json
+    { "webhook": { "id": "...", "name": "ERP", "...": "..." }, "secret": "whsec_..." }
+    ```
+
+    **O `secret` só aparece nesta resposta.** Guarde no sistema que recebe; o Nexus guarda cifrado e
+    não mostra de novo.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | Cadastrado |
+| <span class="nx-status nx-status--client">400</span> | Nome, URL ou eventos inválidos (`errors[""]` ou `errors.events`) |
+| <span class="nx-status nx-status--client">403</span> | Chave sem poder de Owner/Admin |
+| <span class="nx-status nx-status--client">409</span> | O workspace já tem 10 webhooks |
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/webhooks/{id}` { #patch-webhook }
+
+```json
+{ "isActive": false }
+```
+
+`false` pausa; `true` reativa e zera as falhas seguidas (o Nexus pausa sozinho depois de 50).
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/webhooks/{id}?confirm=true` { #delete-webhook }
+
+Exclui o webhook; as entregas pendentes não saem mais. Para só parar por um tempo, prefira o
+`PATCH` com `isActive: false`.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/webhooks/{id}/deliveries` { #get-webhook-deliveries }
+
+As 20 entregas mais recentes: `eventType`, `status` (`Pending`, `Delivered`, `Failed`), `attempts`,
+`responseStatusCode` e o começo da resposta em `responseSummary`.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/webhooks/{id}/test` { #post-webhook-test }
+
+Enfileira um evento `ping`. Resposta `202`; o resultado aparece em `/deliveries` em alguns segundos.
 
 ## Tarefas
 
@@ -1020,6 +1086,7 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Valor de campo personalizado | 2.000 caracteres |
 | Nome / meta da sprint | 200 / 1.000 caracteres |
 | Título / texto de documento | 200 / 200.000 caracteres |
+| Webhooks por workspace | 10 |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |

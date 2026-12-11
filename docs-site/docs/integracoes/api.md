@@ -15,7 +15,7 @@
 | Autenticação | `Authorization: Bearer nxk_...` (chave de API do workspace) |
 | Especificação | [`/openapi/v1.json`](https://nexus.aamora.com.br/openapi/v1.json), gerada pelo próprio app |
 | Limite | 120 chamadas por minuto por chave |
-| Escopo desta versão | workspace, spaces, listas, colunas de status, regras de transição, etiquetas, campos personalizados, sprints e documentos (criar, editar, excluir), membros, tarefas (criar, listar, buscar, atualizar, excluir e restaurar da lixeira), comentários, horas e check-in semanal |
+| Escopo desta versão | workspace, spaces, listas, colunas de status, regras de transição, etiquetas, campos personalizados, sprints, documentos e webhooks de saída (criar, editar, excluir), membros, tarefas (criar, listar, buscar, atualizar, excluir e restaurar da lixeira), comentários, horas e check-in semanal |
 
 ## Chaves de API
 
@@ -31,7 +31,7 @@ Uma chave pertence a **um** workspace e só enxerga ele. Quem gera é Owner ou A
    que não devem conseguir criar nada). Uma chave só de leitura recebe `403` em `POST` e `PATCH`.
 4. Revogar corta o acesso na hora. Cada workspace pode ter até 20 chaves ativas.
 
-O que na tela é só de Owner ou Admin (criar, editar e excluir spaces, listas, etiquetas e campos personalizados, trocar regras de transição) também é pela
+O que na tela é só de Owner ou Admin (criar, editar e excluir spaces, listas, etiquetas, campos personalizados e webhooks, trocar regras de transição) também é pela
 API: a chave precisa ser de leitura e escrita **e** quem a gerou precisa continuar Owner ou Admin
 do workspace. Isso é conferido a cada chamada; se essa pessoa for rebaixada a membro, a chave
 continua funcionando para tarefas, mas recebe `403` nessas ações.

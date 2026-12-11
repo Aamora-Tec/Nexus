@@ -27,6 +27,7 @@ public sealed class NexusTools(
     CustomFieldService customFields,
     SprintService sprints,
     DocService docs,
+    Services.Webhooks.WebhookService webhooks,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -726,6 +727,93 @@ public sealed class NexusTools(
             StructureOutcomeStatus.NotFound => throw new McpException("Documento não encontrado neste workspace."),
             _ => throw new McpException(outcome.ErrorText),
         };
+    }
+
+    [McpServerTool(Name = "list_webhooks"), Description("Lista os webhooks de saída do workspace: nome, URL, eventos e se está pausado. Só Owner/Admin.")]
+    public async Task<IReadOnlyList<WebhookResponse>> ListWebhooks(ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return (await webhooks.ListAsync(workspaceId, ct)).Select(WebhookEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "create_webhook"), Description("Cadastra um webhook de saída. Só Owner/Admin. A URL precisa ser https e pública. A resposta traz o segredo whsec_ uma única vez: entregue à pessoa para ela guardar no sistema que recebe.")]
+    public async Task<WebhookCreatedResponse> CreateWebhook(
+        ClaimsPrincipal user,
+        [Description("Nome, como o sistema que vai receber (até 80 caracteres).")] string name,
+        [Description("URL https pública que recebe os eventos.")] string url,
+        [Description("Eventos: task.created, task.updated, task.status_changed, task.assignee_changed, task.deleted, task.restored, comment.created, comment.updated, comment.deleted.")] IReadOnlyList<string> events,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var parsed = WebhookEventNames.Parse(events, out var unknown);
+        if (unknown.Count > 0)
+        {
+            throw new McpException($"Eventos desconhecidos: {string.Join(", ", unknown)}.");
+        }
+
+        var result = await webhooks.CreateAsync(workspaceId, name, url, parsed, user.GetKeyCreatorUserId(), ct, user.GetKeyId());
+        return result.Status switch
+        {
+            Services.Webhooks.WebhookCreateStatus.Created => new WebhookCreatedResponse(WebhookEndpoints.ToResponse(result.Webhook!), result.Secret!),
+            Services.Webhooks.WebhookCreateStatus.LimitReached => throw new McpException($"O workspace já tem {Services.Webhooks.WebhookService.MaxWebhooksPerWorkspace} webhooks."),
+            Services.Webhooks.WebhookCreateStatus.PlanDoesNotIncludeApi => throw new McpException("Webhooks de saída estão nos planos Pro e Business."),
+            _ => throw new McpException(result.Error ?? "Webhook inválido."),
+        };
+    }
+
+    [McpServerTool(Name = "set_webhook_active"), Description("Pausa (false) ou reativa (true) um webhook. Reativar zera as falhas seguidas. Só Owner/Admin.")]
+    public async Task<WebhookResponse> SetWebhookActive(
+        ClaimsPrincipal user,
+        [Description("Id do webhook.")] Guid webhookId,
+        [Description("false pausa, true reativa.")] bool isActive,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!await webhooks.SetActiveAsync(workspaceId, webhookId, isActive, ct))
+        {
+            throw new McpException("Webhook não encontrado neste workspace.");
+        }
+
+        return WebhookEndpoints.ToResponse((await webhooks.ListAsync(workspaceId, ct)).First(w => w.Id == webhookId));
+    }
+
+    [McpServerTool(Name = "delete_webhook"), Description("Exclui um webhook. Só Owner/Admin e com confirm=true. Para só parar os envios, prefira set_webhook_active com false. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteWebhook(
+        ClaimsPrincipal user,
+        [Description("Id do webhook.")] Guid webhookId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        return await webhooks.DeleteAsync(workspaceId, webhookId, user.GetKeyCreatorUserId(), ct, user.GetKeyId())
+            ? "Webhook excluído."
+            : throw new McpException("Webhook não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "list_webhook_deliveries"), Description("As 20 entregas mais recentes de um webhook, com status HTTP e o começo da resposta. Só Owner/Admin.")]
+    public async Task<IReadOnlyList<WebhookDeliveryResponse>> ListWebhookDeliveries(ClaimsPrincipal user, [Description("Id do webhook.")] Guid webhookId, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if ((await webhooks.ListAsync(workspaceId, ct)).All(w => w.Id != webhookId))
+        {
+            throw new McpException("Webhook não encontrado neste workspace.");
+        }
+
+        return (await webhooks.ListDeliveriesAsync(workspaceId, webhookId, ct)).Select(WebhookEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "test_webhook"), Description("Envia um evento ping de teste para o webhook. A entrega aparece em list_webhook_deliveries. Só Owner/Admin.")]
+    public async Task<string> TestWebhook(ClaimsPrincipal user, [Description("Id do webhook.")] Guid webhookId, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return await webhooks.SendTestAsync(workspaceId, webhookId, ct)
+            ? "Ping enfileirado. Veja o resultado em list_webhook_deliveries em alguns segundos."
+            : throw new McpException("Webhook não encontrado neste workspace.");
     }
 
     [McpServerTool(Name = "list_checkins"), Description("Lista os check-ins semanais do workspace, do mais recente para o mais antigo: percepção (OnTrack, Frozen, OffTrack, AtRisk) e os quatro textos.")]
