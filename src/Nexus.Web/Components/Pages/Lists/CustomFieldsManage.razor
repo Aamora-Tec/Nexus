@@ -13,6 +13,7 @@
 @inject IAuthorizationService AuthorizationService
 @inject Nexus.Web.Authorization.WorkspaceAccessGuard AccessGuard
 @inject NavigationContextService NavContext
+@inject CustomFieldService CustomFields
 
 <PageTitle>Campos customizados · Nexus</PageTitle>
 
@@ -225,42 +226,17 @@
         isSaving = true;
         errorMessage = null;
 
-        var maxSortOrder = definitions!.Count == 0 ? -1 : definitions.Max(d => d.SortOrder);
-
-        var definition = new CustomFieldDefinition
+        var options = createModel.Type == CustomFieldType.Select
+            ? createModel.OptionsCsv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+        var outcome = await CustomFields.CreateAsync(workspaceId, ListId, createModel.Name, createModel.Type, createModel.Required, options);
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            Id = Guid.NewGuid(),
-            TaskListId = ListId,
-            Name = createModel.Name.Trim(),
-            Type = createModel.Type,
-            Required = createModel.Required,
-            SortOrder = maxSortOrder + 1
-        };
-
-        if (createModel.Type == CustomFieldType.Select)
-        {
-            var labels = createModel.OptionsCsv
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Distinct()
-                .ToList();
-
-            if (labels.Count == 0)
-            {
-                errorMessage = "Informe pelo menos uma opção separada por vírgula.";
-                isSaving = false;
-                return;
-            }
-
-            for (var i = 0; i < labels.Count; i++)
-            {
-                definition.Options.Add(new CustomFieldOption { Id = Guid.NewGuid(), Label = labels[i], SortOrder = i });
-            }
-        }
-
-        await using (var db = await DbFactory.CreateDbContextAsync())
-        {
-            db.CustomFieldDefinitions.Add(definition);
-            await db.SaveChangesAsync();
+            errorMessage = outcome.Status == StructureOutcomeStatus.NotFound
+                ? "Lista não encontrada."
+                : outcome.Errors!.ContainsKey("options") ? "Informe pelo menos uma opção separada por vírgula, sem repetir." : outcome.ErrorText;
+            isSaving = false;
+            return;
         }
 
         createModel.Name = "";
@@ -287,9 +263,7 @@
             return;
         }
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        await db.CustomFieldValues.Where(v => v.CustomFieldDefinitionId == definitionId).ExecuteDeleteAsync();
-        await db.CustomFieldDefinitions.Where(f => f.Id == definitionId).ExecuteDeleteAsync();
+        await CustomFields.DeleteAsync(workspaceId, definitionId);
         await LoadDefinitionsAsync();
     }
 

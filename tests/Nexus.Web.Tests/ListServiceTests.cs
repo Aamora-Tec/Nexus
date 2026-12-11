@@ -46,7 +46,7 @@ public class ListServiceTests
 
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory) =>
         new(factory, Tasks(factory), new CheckinService(factory), new CommentService(factory), new TrashService(factory),
-            new SpaceService(factory), new ListService(factory), new LabelService(factory), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
+            new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     private static WorkItemService Tasks(IDbContextFactory<AppDbContext> factory) => new(factory, new WorkItemQueryService(factory));
 

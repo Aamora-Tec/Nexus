@@ -24,6 +24,7 @@ public sealed class NexusTools(
     SpaceService spaces,
     ListService lists,
     LabelService labels,
+    CustomFieldService customFields,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -474,6 +475,96 @@ public sealed class NexusTools(
             StructureOutcomeStatus.Ok => LabelEndpoints.ToResponse(outcome.Value!),
             StructureOutcomeStatus.NotFound => throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace."),
             _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_custom_fields"), Description("Campos personalizados de uma lista: nome, tipo (Text, Number, Date, Select), obrigatório e opções.")]
+    public async Task<IReadOnlyList<CustomFieldResponse>> ListCustomFields(ClaimsPrincipal user, [Description("Id da lista.")] Guid listId, CancellationToken ct = default)
+    {
+        var result = await customFields.ListAsync(WorkspaceOf(user), listId, ct) ?? throw new McpException("Lista não encontrada neste workspace.");
+        return CustomFieldEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "create_custom_field"), Description("Cria um campo personalizado numa lista. Só Owner/Admin.")]
+    public async Task<CustomFieldResponse> CreateCustomField(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Nome, até 200 caracteres.")] string name,
+        [Description("Text, Number, Date ou Select.")] CustomFieldType type,
+        [Description("true se a tarefa precisa ter o campo preenchido na tela.")] bool required = false,
+        [Description("Só Select: os rótulos das opções, na ordem.")] IReadOnlyList<string>? options = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await customFields.CreateAsync(workspaceId, listId, name, type, required, options, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => CustomFieldEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Lista não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "update_custom_field"), Description("Edita um campo personalizado. Só Owner/Admin. O tipo não muda. options (só Select) é a lista completa: com id mantém ou renomeia, sem id cria, ausente sai e esvazia as tarefas que a usavam.")]
+    public async Task<CustomFieldResponse> UpdateCustomField(
+        ClaimsPrincipal user,
+        [Description("Id do campo.")] Guid fieldId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("Obrigatório ou não.")] bool? required = null,
+        [Description("Nova posição.")] int? sortOrder = null,
+        [Description("Só Select: lista completa de opções (id opcional, label).")] IReadOnlyList<CustomFieldOptionInput>? options = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await customFields.UpdateAsync(workspaceId, fieldId, name, required, sortOrder, options, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => CustomFieldEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Campo não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "delete_custom_field"), Description("Exclui um campo personalizado e os valores dele em todas as tarefas. Só Owner/Admin e com confirm=true. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteCustomField(
+        ClaimsPrincipal user,
+        [Description("Id do campo.")] Guid fieldId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await customFields.DeleteAsync(workspaceId, fieldId, ct);
+        return outcome.Status == StructureOutcomeStatus.Ok
+            ? $"Campo \"{outcome.Value!.Name}\" excluído, com {outcome.ActiveTasks} valor(es) preenchido(s)."
+            : throw new McpException("Campo não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "get_task_custom_fields"), Description("Campos personalizados de uma tarefa (id ou código TASK-12), com o valor de cada um (null quando vazio).")]
+    public async Task<IReadOnlyList<TaskCustomFieldResponse>> GetTaskCustomFields(ClaimsPrincipal user, [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode, CancellationToken ct = default)
+    {
+        var result = await customFields.GetTaskValuesAsync(WorkspaceOf(user), idOrCode, ct) ?? throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace.");
+        return CustomFieldEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "set_task_custom_fields"), Description("Preenche campos personalizados de uma tarefa. Exige chave de leitura e escrita. Só os campos informados mudam; vazio limpa. Number com ponto decimal, Date yyyy-MM-dd, Select pelo id ou pelo rótulo da opção.")]
+    public async Task<IReadOnlyList<TaskCustomFieldResponse>> SetTaskCustomFields(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode,
+        [Description("Id do campo → valor.")] IReadOnlyDictionary<Guid, string?> values,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await customFields.SetTaskValuesAsync(WorkspaceOf(user), idOrCode, values, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => CustomFieldEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace."),
+            _ => throw new McpException(string.Join(" ", outcome.Errors!.Select(e => $"{e.Key}: {string.Join(" ", e.Value)}"))),
         };
     }
 

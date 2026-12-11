@@ -79,6 +79,7 @@ public static class IntegrationApiEndpoints
         api.MapSpaces();
         api.MapListManagement();
         api.MapLabels();
+        api.MapCustomFields();
 
         return app;
     }

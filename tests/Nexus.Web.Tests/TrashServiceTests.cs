@@ -56,7 +56,7 @@ public class TrashServiceTests
 
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory) =>
         new(factory, Tasks(factory), new CheckinService(factory), new CommentService(factory),
-            new TrashService(factory, new AuditLogService(factory)), new SpaceService(factory), new ListService(factory), new LabelService(factory), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
+            new TrashService(factory, new AuditLogService(factory)), new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     [Fact]
     public async Task Delete_HidesTheTaskEverywhere_AndRestoreBringsItBack()

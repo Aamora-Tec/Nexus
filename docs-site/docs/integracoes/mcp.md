@@ -48,6 +48,12 @@ disparam normalmente.
 | `delete_label` | Exclui uma etiqueta e a tira das tarefas; exige `confirm: true` (Owner/Admin) | sim |
 | `get_task_labels` | Etiquetas de uma tarefa | não |
 | `set_task_labels` | Troca as etiquetas de uma tarefa | sim |
+| `list_custom_fields` | Campos personalizados de uma lista | não |
+| `create_custom_field` | Cria um campo (Owner/Admin) | sim |
+| `update_custom_field` | Edita nome, obrigatório, ordem e opções (Owner/Admin) | sim |
+| `delete_custom_field` | Exclui um campo e os valores dele; exige `confirm: true` (Owner/Admin) | sim |
+| `get_task_custom_fields` | Campos de uma tarefa, com os valores | não |
+| `set_task_custom_fields` | Preenche campos de uma tarefa | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |

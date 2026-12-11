@@ -38,6 +38,12 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/labels/{id}?confirm=true`](#delete-label) | Exclui uma etiqueta (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/labels`](#get-task-labels) | Etiquetas de uma tarefa |
 | <span class="nx-verb nx-verb--put">PUT</span> | [`/tasks/{idOrCode}/labels`](#put-task-labels) | Troca as etiquetas de uma tarefa |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/lists/{id}/custom-fields`](#get-custom-fields) | Campos personalizados de uma lista |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/lists/{id}/custom-fields`](#post-custom-fields) | Cria um campo (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/custom-fields/{id}`](#patch-custom-field) | Edita um campo (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/custom-fields/{id}?confirm=true`](#delete-custom-field) | Exclui um campo (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/custom-fields`](#get-task-custom-fields) | Campos de uma tarefa, com os valores |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/tasks/{idOrCode}/custom-fields`](#patch-task-custom-fields) | Preenche campos de uma tarefa |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -335,6 +341,72 @@ curl -s -X PUT $NEXUS/api/v1/tasks/TASK-12/labels \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
   -d '{ "labelIds": ["...", "..."] }'
 ```
+
+## Campos personalizados
+
+Como a etiqueta, o campo é **da lista**. Criar, editar e excluir é de Owner ou Admin, como na tela
+de campos; preencher numa tarefa vale para qualquer chave de leitura e escrita.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/lists/{id}/custom-fields` { #get-custom-fields }
+
+```json
+[ { "id": "...", "listId": "...", "name": "Região", "type": "Select", "required": true, "sortOrder": 0,
+    "options": [ { "id": "...", "label": "Sul" }, { "id": "...", "label": "Sudeste" } ] } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/lists/{id}/custom-fields` { #post-custom-fields }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 200 caracteres |
+| `type` | sim | `Text`, `Number`, `Date` ou `Select`. Não muda depois |
+| `required` | não | `true`: a tela exige o campo preenchido ao salvar a tarefa |
+| `options` | só `Select` | Rótulos, na ordem, sem repetir; até 100 |
+
+Até 50 campos por lista.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/custom-fields/{id}` { #patch-custom-field }
+
+`name`, `required`, `sortOrder` e, nos campos `Select`, `options` com a **lista completa**:
+
+```json
+{ "options": [ { "id": "<id de Sudeste>", "label": "Sudeste e RJ" }, { "label": "Norte" } ] }
+```
+
+Opção com `id` é mantida (e renomeada, se o rótulo mudou); sem `id` é criada; a que não vier sai,
+e as tarefas que a usavam ficam com o campo vazio.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/custom-fields/{id}?confirm=true` { #delete-custom-field }
+
+Apaga o campo e os valores dele em todas as tarefas. Sem `confirm=true`, `400`.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/tasks/{idOrCode}/custom-fields` { #get-task-custom-fields }
+
+Todos os campos da lista da tarefa, preenchidos ou não:
+
+```json
+[ { "fieldId": "...", "name": "Região", "type": "Select", "required": true, "value": "<id da opção>", "optionLabel": "Sul" },
+  { "fieldId": "...", "name": "Valor", "type": "Number", "required": false, "value": null, "optionLabel": null } ]
+```
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/tasks/{idOrCode}/custom-fields` { #patch-task-custom-fields }
+
+Só os campos informados mudam; `null` ou `""` limpa (campo obrigatório não pode ser limpo).
+
+| Tipo | Formato do valor |
+|---|---|
+| `Text` | Texto, até 2.000 caracteres |
+| `Number` | Ponto decimal, sem separador de milhar: `1250.50` |
+| `Date` | `yyyy-MM-dd` |
+| `Select` | O `id` da opção ou o rótulo (sem diferença de maiúsculas) |
+
+```bash
+curl -s -X PATCH $NEXUS/api/v1/tasks/TASK-12/custom-fields \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{ "values": { "<id do campo Valor>": "1250.50", "<id do campo Região>": "Sul" } }'
+```
+
+Os erros vêm por campo, com o id do campo como chave. A tarefa ganha `updatedAtUtc` novo.
 
 ## Tarefas
 
@@ -834,6 +906,8 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Regras de transição por lista | 500 |
 | Etiquetas por lista / por tarefa | 100 / 20 |
 | Nome da etiqueta | 50 caracteres |
+| Campos por lista / opções por campo | 50 / 100 |
+| Valor de campo personalizado | 2.000 caracteres |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |
