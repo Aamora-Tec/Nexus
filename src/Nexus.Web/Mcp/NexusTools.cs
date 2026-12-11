@@ -28,6 +28,7 @@ public sealed class NexusTools(
     SprintService sprints,
     DocService docs,
     Services.Webhooks.WebhookService webhooks,
+    AttachmentService attachments,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -814,6 +815,36 @@ public sealed class NexusTools(
         return await webhooks.SendTestAsync(workspaceId, webhookId, ct)
             ? "Ping enfileirado. Veja o resultado em list_webhook_deliveries em alguns segundos."
             : throw new McpException("Webhook não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "list_attachments"), Description("Anexos de uma tarefa (id ou código TASK-12): nome, tipo, tamanho e quem enviou. Para enviar ou baixar arquivos, use a API REST.")]
+    public async Task<IReadOnlyList<AttachmentResponse>> ListAttachments(ClaimsPrincipal user, [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode, CancellationToken ct = default)
+    {
+        var result = await attachments.ListAsync(WorkspaceOf(user), idOrCode, ct) ?? throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace.");
+        return AttachmentEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "delete_attachment"), Description("Exclui um anexo, de forma definitiva. Exige chave de leitura e escrita e confirm=true; só anexos enviados por quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteAttachment(
+        ClaimsPrincipal user,
+        [Description("Id do anexo (veja list_attachments).")] Guid attachmentId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var workspaceId = WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await attachments.DeleteAsync(workspaceId, attachmentId, await AttachmentEndpoints.ActorAsync(user, admin, ct), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Anexo \"{outcome.Value!.FileName}\" excluído.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Anexo não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
     }
 
     [McpServerTool(Name = "list_checkins"), Description("Lista os check-ins semanais do workspace, do mais recente para o mais antigo: percepção (OnTrack, Frozen, OffTrack, AtRisk) e os quatro textos.")]

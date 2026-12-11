@@ -62,6 +62,10 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/webhooks/{id}?confirm=true`](#delete-webhook) | Exclui um webhook (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/webhooks/{id}/deliveries`](#get-webhook-deliveries) | Últimas entregas (Owner/Admin) |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/webhooks/{id}/test`](#post-webhook-test) | Envia um ping de teste (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/attachments`](#get-attachments) | Anexos de uma tarefa |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/attachments`](#post-attachments) | Anexa um arquivo (multipart) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/attachments/{id}/content`](#get-attachment-content) | Baixa um anexo |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/attachments/{id}?confirm=true`](#delete-attachment) | Exclui um anexo |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -584,6 +588,49 @@ As 20 entregas mais recentes: `eventType`, `status` (`Pending`, `Delivered`, `Fa
 
 Enfileira um evento `ping`. Resposta `202`; o resultado aparece em `/deliveries` em alguns segundos.
 
+## Anexos
+
+### <span class="nx-verb nx-verb--get">GET</span> `/tasks/{idOrCode}/attachments` { #get-attachments }
+
+```json
+[ { "id": "...", "taskId": "...", "fileName": "nota-fiscal.pdf", "contentType": "application/pdf", "sizeBytes": 183044,
+    "uploadedBy": { "id": "...", "name": "Ana Souza", "email": "..." }, "uploadedAtUtc": "...",
+    "contentUrl": "/api/v1/attachments/.../content" } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/tasks/{idOrCode}/attachments` { #post-attachments }
+
+`multipart/form-data`, com o arquivo no campo `file`. O anexo fica em nome de quem gerou a chave.
+
+```bash
+curl -s -X POST $NEXUS/api/v1/tasks/TASK-12/attachments \
+  -H "Authorization: Bearer $KEY" \
+  -F "file=@nota-fiscal.pdf;type=application/pdf"
+```
+
+| Regra | |
+|---|---|
+| Tamanho | Conforme o plano: Pro 25 MB, Business 100 MB (configuráveis no self-hosted). Pela tela, 10 MB |
+| Tipos | PNG, JPEG, WebP, GIF, PDF, texto, CSV, Word, Excel e ZIP |
+| Conteúdo | Os primeiros bytes precisam bater com o tipo declarado: um `.exe` renomeado para `.pdf` é recusado |
+| Quantidade | Até 100 anexos por tarefa |
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | O anexo criado |
+| <span class="nx-status nx-status--client">400</span> | Sem arquivo, tipo não permitido ou conteúdo que não bate com o tipo (`errors.file`) |
+| <span class="nx-status nx-status--client">404</span> | Tarefa não existe neste workspace |
+| <span class="nx-status nx-status--client">413</span> | Passa do limite do plano; `detail` diz qual é |
+
+### <span class="nx-verb nx-verb--get">GET</span> `/attachments/{id}/content` { #get-attachment-content }
+
+O arquivo, sempre como download (`Content-Disposition: attachment`), com o tipo e o nome originais.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/attachments/{id}?confirm=true` { #delete-attachment }
+
+O arquivo é apagado de vez. A chave exclui os anexos enviados por quem a gerou; os de outras
+pessoas, só se quem gerou a chave for Owner ou Admin (`403` nos outros casos).
+
 ## Tarefas
 
 ### <span class="nx-verb nx-verb--get">GET</span> `/tasks` { #get-tasks }
@@ -1087,6 +1134,7 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Nome / meta da sprint | 200 / 1.000 caracteres |
 | Título / texto de documento | 200 / 200.000 caracteres |
 | Webhooks por workspace | 10 |
+| Anexo pela API | Pro 25 MB, Business 100 MB; até 100 por tarefa |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |

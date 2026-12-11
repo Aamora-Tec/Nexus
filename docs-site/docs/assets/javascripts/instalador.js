@@ -55,6 +55,7 @@
       { nome: 'NOTIFICATION_RETENTION_DAYS', padrao: '180', descricao: 'Dias de retenção das notificações.' },
       { nome: 'WEBHOOK_DELIVERY_RETENTION_DAYS', padrao: '30', descricao: 'Dias de retenção das entregas de webhook.' },
       { nome: 'TRASH_RETENTION_DAYS', padrao: '30', descricao: 'Dias que a tarefa excluída fica na lixeira antes de ser apagada de vez.' },
+      { nome: 'ATTACHMENT_MAX_MB_BUSINESS', padrao: '100', descricao: 'Tamanho máximo, em MB, de anexo enviado pela API. Acima de 100, suba também o limite do proxy.' },
       { nome: 'COMMERCIAL_CONTACT_RETENTION_DAYS', padrao: '365', descricao: 'Dias de retenção dos contatos do formulário comercial.' },
       { nome: 'Logging__LogLevel__Default', padrao: 'Warning', descricao: 'Nível de log no stdout; Information para investigar.' }
     ] },
@@ -311,7 +312,7 @@
         '    server_name ' + e + ';',
         '    ssl_certificate     /etc/ssl/nexus/fullchain.pem;',
         '    ssl_certificate_key /etc/ssl/nexus/privkey.pem;',
-        '    client_max_body_size 12m;',
+        '    client_max_body_size 101m;',
         '',
         '    location / {',
         '        proxy_pass http://127.0.0.1:' + p + ';',
@@ -334,7 +335,7 @@
         e + ' {',
         '    reverse_proxy 127.0.0.1:' + p,
         '    request_body {',
-        '        max_size 12MB',
+        '        max_size 101MB',
         '    }',
         '}',
         ''
@@ -347,7 +348,7 @@
         '- termine o TLS em https://' + e + ' e repasse para http://127.0.0.1:' + p + ';',
         '- repasse o WebSocket (cabeçalhos Upgrade e Connection; o Nexus mantém uma conexão por usuário);',
         '- envie Host, X-Forwarded-For (o IP de quem chamou) e X-Forwarded-Proto: https;',
-        '- aceite corpo de até 12 MB (anexos) e não corte conexões longas (1 h).',
+        '- aceite corpo de até 101 MB (anexos pela API) e não corte conexões longas (1 h).',
         ''
       ].join('\n') };
     }

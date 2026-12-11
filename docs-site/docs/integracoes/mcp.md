@@ -72,6 +72,8 @@ disparam normalmente.
 | `delete_webhook` | Exclui um webhook; exige `confirm: true` (Owner/Admin) | sim |
 | `list_webhook_deliveries` | Últimas entregas de um webhook (Owner/Admin) | sim |
 | `test_webhook` | Envia um ping de teste (Owner/Admin) | sim |
+| `list_attachments` | Anexos de uma tarefa, com o link para baixar pela API | não |
+| `delete_attachment` | Exclui um anexo; exige `confirm: true` | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |
