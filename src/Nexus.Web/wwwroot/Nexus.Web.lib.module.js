@@ -13,5 +13,6 @@ export function afterWebStarted(blazor) {
     blazor.addEventListener('enhancedload', () => {
         window.nexusApplyTheme();
         window.nexusRevealActiveSettingsTab();
+        window.nexusRenderCookieConsent();
     });
 }
