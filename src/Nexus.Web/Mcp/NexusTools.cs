@@ -25,6 +25,7 @@ public sealed class NexusTools(
     ListService lists,
     LabelService labels,
     CustomFieldService customFields,
+    SprintService sprints,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -568,6 +569,100 @@ public sealed class NexusTools(
         };
     }
 
+    [McpServerTool(Name = "list_sprints"), Description("Sprints de uma lista: planejadas e a ativa; includeCompleted=true traz as encerradas.")]
+    public async Task<IReadOnlyList<SprintResponse>> ListSprints(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("true para incluir as encerradas.")] bool includeCompleted = false,
+        CancellationToken ct = default)
+    {
+        var result = await sprints.ListAsync(WorkspaceOf(user), listId, includeCompleted, ct) ?? throw new McpException("Lista não encontrada neste workspace.");
+        return SprintEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "create_sprint"), Description("Cria uma sprint planejada numa lista. Exige chave de leitura e escrita.")]
+    public async Task<SprintResponse> CreateSprint(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Nome, até 200 caracteres.")] string name,
+        [Description("Data de início (yyyy-MM-dd).")] DateOnly startDate,
+        [Description("Data de término (yyyy-MM-dd), depois do início.")] DateOnly endDate,
+        [Description("Meta da sprint, até 1000 caracteres.")] string? goal = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await sprints.CreateAsync(WorkspaceOf(user), listId, new SprintInput(name, goal, startDate, endDate), ct);
+        return SprintResult(outcome, "Lista não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "update_sprint"), Description("Edita uma sprint não encerrada. Exige chave de leitura e escrita. Só o que for informado muda; goal vazio limpa.")]
+    public async Task<SprintResponse> UpdateSprint(
+        ClaimsPrincipal user,
+        [Description("Id da sprint.")] Guid sprintId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("Nova meta; vazio limpa.")] string? goal = null,
+        [Description("Nova data de início (yyyy-MM-dd).")] DateOnly? startDate = null,
+        [Description("Nova data de término (yyyy-MM-dd).")] DateOnly? endDate = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        return SprintResult(await sprints.UpdateAsync(WorkspaceOf(user), sprintId, new SprintInput(name, goal, startDate, endDate), ct), "Sprint não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "start_sprint"), Description("Inicia uma sprint planejada. Só uma ativa por lista. Exige chave de leitura e escrita.")]
+    public async Task<SprintResponse> StartSprint(ClaimsPrincipal user, [Description("Id da sprint.")] Guid sprintId, CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        return SprintResult(await sprints.StartAsync(WorkspaceOf(user), sprintId, ct), "Sprint não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "complete_sprint"), Description("Encerra a sprint ativa; as tarefas que não estão numa coluna Done voltam ao backlog. Exige chave de leitura e escrita.")]
+    public async Task<SprintResponse> CompleteSprint(ClaimsPrincipal user, [Description("Id da sprint.")] Guid sprintId, CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        return SprintResult(await sprints.CompleteAsync(WorkspaceOf(user), sprintId, ct), "Sprint não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "delete_sprint"), Description("Exclui uma sprint planejada ou encerrada (nunca a ativa); as tarefas voltam ao backlog e o burndown sai junto. Exige chave de leitura e escrita e confirm=true. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteSprint(
+        ClaimsPrincipal user,
+        [Description("Id da sprint.")] Guid sprintId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var workspaceId = WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await sprints.DeleteAsync(workspaceId, sprintId, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Sprint \"{outcome.Value!.Name}\" excluída; {outcome.ActiveTasks} tarefa(s) voltaram ao backlog.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Sprint não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "set_task_sprint"), Description("Põe uma tarefa numa sprint não encerrada da lista dela, ou no backlog (sprintId vazio). Exige chave de leitura e escrita.")]
+    public async Task<TaskSprintResponse> SetTaskSprint(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode,
+        [Description("Id da sprint; omita para devolver ao backlog.")] Guid? sprintId = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await sprints.SetTaskSprintAsync(WorkspaceOf(user), idOrCode, sprintId, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => new TaskSprintResponse(outcome.Value!.Id, outcome.Value.Code, outcome.Value.SprintId),
+            StructureOutcomeStatus.NotFound => throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
     [McpServerTool(Name = "list_checkins"), Description("Lista os check-ins semanais do workspace, do mais recente para o mais antigo: percepção (OnTrack, Frozen, OffTrack, AtRisk) e os quatro textos.")]
     public async Task<IReadOnlyList<CheckinResponse>> ListCheckins(ClaimsPrincipal user, CancellationToken ct)
     {
@@ -704,6 +799,13 @@ public sealed class NexusTools(
         CommentOutcomeStatus.NotFound => "Comentário não encontrado neste workspace.",
         CommentOutcomeStatus.NotAuthor => "A chave só edita ou exclui comentários de quem a gerou.",
         _ => outcome.Error ?? "Comentário inválido.",
+    };
+
+    private static SprintResponse SprintResult(StructureOutcome<Sprint> outcome, string notFound) => outcome.Status switch
+    {
+        StructureOutcomeStatus.Ok => SprintEndpoints.ToResponse(outcome.Value!),
+        StructureOutcomeStatus.NotFound => throw new McpException(notFound),
+        _ => throw new McpException(outcome.ErrorText),
     };
 
     private static string Errors(WorkItemOutcome outcome) =>

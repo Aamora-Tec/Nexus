@@ -58,7 +58,7 @@ public class CommentServiceTests
         ], ApiKeyAuthenticationHandler.SchemeName));
 
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory) =>
-        new(factory, new WorkItemService(factory, new WorkItemQueryService(factory)), new CheckinService(factory), new CommentService(factory), new TrashService(factory), new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new IntegrationAdminGuard(factory),
+        new(factory, new WorkItemService(factory, new WorkItemQueryService(factory)), new CheckinService(factory), new CommentService(factory), new TrashService(factory), new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new SprintService(factory, new WorkItemQueryService(factory)), new IntegrationAdminGuard(factory),
             new ConfigurationBuilder().Build());
 
     [Fact]

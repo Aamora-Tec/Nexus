@@ -80,6 +80,7 @@ public static class IntegrationApiEndpoints
         api.MapListManagement();
         api.MapLabels();
         api.MapCustomFields();
+        api.MapSprints();
 
         return app;
     }

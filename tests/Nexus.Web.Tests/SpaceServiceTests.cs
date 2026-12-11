@@ -48,7 +48,7 @@ public class SpaceServiceTests
 
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory) =>
         new(factory, new WorkItemService(factory, new WorkItemQueryService(factory)), new CheckinService(factory), new CommentService(factory),
-            new TrashService(factory), new SpaceService(factory, new AuditLogService(factory)), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
+            new TrashService(factory), new SpaceService(factory, new AuditLogService(factory)), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new SprintService(factory, new WorkItemQueryService(factory)), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     private static async Task CreateTaskAsync(IDbContextFactory<AppDbContext> factory, Seed seed, string title) =>
         await new WorkItemService(factory, new WorkItemQueryService(factory))

@@ -54,6 +54,13 @@ disparam normalmente.
 | `delete_custom_field` | Exclui um campo e os valores dele; exige `confirm: true` (Owner/Admin) | sim |
 | `get_task_custom_fields` | Campos de uma tarefa, com os valores | não |
 | `set_task_custom_fields` | Preenche campos de uma tarefa | sim |
+| `list_sprints` | Sprints de uma lista | não |
+| `create_sprint` | Cria uma sprint planejada | sim |
+| `update_sprint` | Edita uma sprint não encerrada | sim |
+| `start_sprint` | Inicia uma sprint (uma ativa por lista) | sim |
+| `complete_sprint` | Encerra a sprint ativa; o que não terminou volta ao backlog | sim |
+| `delete_sprint` | Exclui uma sprint planejada ou encerrada; exige `confirm: true` | sim |
+| `set_task_sprint` | Põe a tarefa numa sprint ou no backlog | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |

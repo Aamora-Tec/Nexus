@@ -44,6 +44,13 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/custom-fields/{id}?confirm=true`](#delete-custom-field) | Exclui um campo (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/custom-fields`](#get-task-custom-fields) | Campos de uma tarefa, com os valores |
 | <span class="nx-verb nx-verb--patch">PATCH</span> | [`/tasks/{idOrCode}/custom-fields`](#patch-task-custom-fields) | Preenche campos de uma tarefa |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/lists/{id}/sprints`](#get-sprints) | Sprints de uma lista |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/lists/{id}/sprints`](#post-sprints) | Cria uma sprint |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/sprints/{id}`](#patch-sprint) | Edita uma sprint |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/sprints/{id}/start`](#start-sprint) | Inicia uma sprint |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/sprints/{id}/complete`](#complete-sprint) | Encerra a sprint ativa |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/sprints/{id}?confirm=true`](#delete-sprint) | Exclui uma sprint |
+| <span class="nx-verb nx-verb--put">PUT</span> | [`/tasks/{idOrCode}/sprint`](#put-task-sprint) | Põe a tarefa numa sprint ou no backlog |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -407,6 +414,60 @@ curl -s -X PATCH $NEXUS/api/v1/tasks/TASK-12/custom-fields \
 ```
 
 Os erros vêm por campo, com o id do campo como chave. A tarefa ganha `updatedAtUtc` novo.
+
+## Sprints
+
+A sprint é **da lista**. Qualquer chave de leitura e escrita planeja, como no backlog, onde
+qualquer membro cria sprint e arrasta tarefas.
+
+Ciclo de vida: `Planned` → `Active` → `Completed`. Só uma sprint ativa por lista.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/lists/{id}/sprints` { #get-sprints }
+
+As planejadas e a ativa; `?includeCompleted=true` traz as encerradas.
+
+```json
+[ { "id": "...", "listId": "...", "name": "Sprint 12", "goal": "Fechar o módulo de pedidos",
+    "startDate": "2026-12-14", "endDate": "2026-12-28", "status": "Active",
+    "createdAtUtc": "...", "startedAtUtc": "...", "completedAtUtc": null } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/lists/{id}/sprints` { #post-sprints }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 200 caracteres |
+| `startDate`, `endDate` | sim | `yyyy-MM-dd`; término depois do início |
+| `goal` | não | Até 1.000 caracteres |
+
+A sprint nasce `Planned`.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/sprints/{id}` { #patch-sprint }
+
+Mesmos campos, opcionais; `goal: ""` limpa. Sprint encerrada não é editada (`400`).
+
+### <span class="nx-verb nx-verb--post">POST</span> `/sprints/{id}/start` { #start-sprint }
+
+Só sprint `Planned`. Se a lista já tem uma ativa, `400`. Grava o ponto zero do burndown.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/sprints/{id}/complete` { #complete-sprint }
+
+Só a ativa. As tarefas que não estão numa coluna `Done` voltam ao backlog; as concluídas ficam
+na sprint, para o histórico.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/sprints/{id}?confirm=true` { #delete-sprint }
+
+Sprint planejada ou encerrada (a ativa, encerre antes). As tarefas dela voltam ao backlog e o
+burndown é apagado.
+
+### <span class="nx-verb nx-verb--put">PUT</span> `/tasks/{idOrCode}/sprint` { #put-task-sprint }
+
+```json
+{ "sprintId": "..." }
+```
+
+Uma sprint não encerrada da lista da tarefa; `null` devolve ao backlog. A tarefa entra no fim e
+ganha `updatedAtUtc` novo. Resposta: `{ "taskId", "code", "sprintId" }`.
 
 ## Tarefas
 
@@ -908,6 +969,7 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Nome da etiqueta | 50 caracteres |
 | Campos por lista / opções por campo | 50 / 100 |
 | Valor de campo personalizado | 2.000 caracteres |
+| Nome / meta da sprint | 200 / 1.000 caracteres |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |
