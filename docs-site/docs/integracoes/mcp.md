@@ -31,6 +31,9 @@ disparam normalmente.
 | `get_task` | Uma tarefa pelo id ou pelo código (`TASK-12`) | não |
 | `create_task` | Cria uma tarefa; `externalReference` evita duplicar | sim |
 | `update_task` | Atualiza campos; mudança de status respeita o fluxo da lista | sim |
+| `create_space` | Cria um space (Owner/Admin) | sim |
+| `update_space` | Renomeia ou reordena um space (Owner/Admin) | sim |
+| `delete_space` | Exclui um space sem tarefas ativas; exige `confirm: true` (Owner/Admin) | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |

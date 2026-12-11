@@ -21,6 +21,8 @@ public sealed class NexusTools(
     CheckinService checkins,
     CommentService comments,
     TrashService trash,
+    SpaceService spaces,
+    IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
     private string? BaseUrl => configuration["PUBLIC_BASE_URL"];
@@ -191,6 +193,61 @@ public sealed class NexusTools(
             : ApiMapping.ToResponse(outcome.Item!, BaseUrl);
     }
 
+    [McpServerTool(Name = "create_space"), Description("Cria um space no workspace. Só Owner/Admin: exige chave de leitura e escrita gerada por quem ainda é Owner ou Admin.")]
+    public async Task<SpaceSummaryResponse> CreateSpace(
+        ClaimsPrincipal user,
+        [Description("Nome do space, até 200 caracteres.")] string name,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await spaces.CreateAsync(workspaceId, name, SpaceEndpoints.Actor(user), ct);
+        return outcome.Status == SpaceOutcomeStatus.Ok
+            ? SpaceEndpoints.ToResponse(outcome.Space!)
+            : throw new McpException(outcome.Error ?? "Space inválido.");
+    }
+
+    [McpServerTool(Name = "update_space"), Description("Renomeia ou reordena um space (veja list_lists para o id). Só Owner/Admin. Só o que for informado muda.")]
+    public async Task<SpaceSummaryResponse> UpdateSpace(
+        ClaimsPrincipal user,
+        [Description("Id do space.")] Guid spaceId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("Nova posição; menor aparece primeiro.")] int? sortOrder = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await spaces.UpdateAsync(workspaceId, spaceId, name, sortOrder, ct);
+        return outcome.Status switch
+        {
+            SpaceOutcomeStatus.Ok => SpaceEndpoints.ToResponse(outcome.Space!),
+            SpaceOutcomeStatus.NotFound => throw new McpException("Space não encontrado neste workspace."),
+            _ => throw new McpException(outcome.Error ?? "Space inválido."),
+        };
+    }
+
+    [McpServerTool(Name = "delete_space"), Description("Exclui um space vazio. Só Owner/Admin e com confirm=true. Recusa se o space ainda tiver tarefas ativas; as tarefas dele que estão na lixeira são apagadas de vez junto. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteSpace(
+        ClaimsPrincipal user,
+        [Description("Id do space.")] Guid spaceId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await spaces.DeleteAsync(workspaceId, spaceId, SpaceEndpoints.Actor(user), ct);
+        return outcome.Status switch
+        {
+            SpaceOutcomeStatus.Ok => outcome.PurgedFromTrash > 0
+                ? $"Space \"{outcome.Space!.Name}\" excluído, com {outcome.PurgedFromTrash} tarefa(s) que estavam na lixeira."
+                : $"Space \"{outcome.Space!.Name}\" excluído.",
+            SpaceOutcomeStatus.HasActiveTasks => throw new McpException($"O space ainda tem {outcome.ActiveTasks} tarefa(s) ativa(s). Exclua (delete_task) ou mova as tarefas antes."),
+            _ => throw new McpException("Space não encontrado neste workspace."),
+        };
+    }
+
     [McpServerTool(Name = "list_checkins"), Description("Lista os check-ins semanais do workspace, do mais recente para o mais antigo: percepção (OnTrack, Frozen, OffTrack, AtRisk) e os quatro textos.")]
     public async Task<IReadOnlyList<CheckinResponse>> ListCheckins(ClaimsPrincipal user, CancellationToken ct)
     {
@@ -294,6 +351,18 @@ public sealed class NexusTools(
         }
 
         return user.GetWorkspaceId();
+    }
+
+    private async Task<Guid> RequireAdminAsync(ClaimsPrincipal user, CancellationToken ct)
+    {
+        var workspaceId = WorkspaceOf(user);
+        RequireWrite(user);
+        if (!await admin.IsAdminKeyAsync(user, ct))
+        {
+            throw new McpException(IntegrationAdminGuard.DeniedDetail);
+        }
+
+        return workspaceId;
     }
 
     private static void RequireWrite(ClaimsPrincipal user)

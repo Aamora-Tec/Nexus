@@ -20,6 +20,10 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--get">GET</span> | [`/workspace`](#get-workspace) | Dados do workspace da chave |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/lists`](#get-lists) | Spaces, listas e os status de cada lista |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/members`](#get-members) | Membros do workspace |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/spaces`](#get-spaces) | Spaces, na ordem da barra lateral |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/spaces`](#post-spaces) | Cria um space (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/spaces/{id}`](#patch-space) | Renomeia ou reordena um space (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/spaces/{id}?confirm=true`](#delete-space) | Exclui um space vazio (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -109,6 +113,57 @@ Membros do workspace. O `id` é o que vai em `assigneeId` (tarefas) e em `userId
       { "id": "...", "name": "Bruno Lima", "email": "bruno@acme.com.br", "role": "Member" }
     ]
     ```
+
+## Spaces
+
+Criar, editar e excluir space é de Owner ou Admin, como na tela: a chave precisa ser de leitura e
+escrita e quem a gerou precisa continuar Owner ou Admin do workspace. Senão, `403`.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/spaces` { #get-spaces }
+
+```json
+[ { "id": "...", "name": "Operações", "sortOrder": 0 } ]
+```
+
+As listas e os status de cada space vêm em [`/lists`](#get-lists).
+
+### <span class="nx-verb nx-verb--post">POST</span> `/spaces` { #post-spaces }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 200 caracteres |
+
+O space entra no fim da ordem. Resposta `201` com o space criado; a criação vai para o log de
+auditoria com a chave como autora.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | O space criado |
+| <span class="nx-status nx-status--client">400</span> | `name` vazio ou longo demais, em `errors.name` |
+| <span class="nx-status nx-status--client">403</span> | Chave só de leitura, ou quem gerou a chave não é Owner/Admin |
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/spaces/{id}` { #patch-space }
+
+| Campo | Regras |
+|---|---|
+| `name` | Até 200 caracteres |
+| `sortOrder` | Número; menor aparece primeiro |
+
+Campo ausente não muda. Respostas: `200` com o space, `400`, `403` ou `404`.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/spaces/{id}?confirm=true` { #delete-space }
+
+Exclui o space e as listas dele, **só se não houver tarefas ativas**: antes, exclua as tarefas
+(elas vão para a lixeira) ou mova-as para outro space. As tarefas desse space que estão na lixeira
+são apagadas de vez junto, com comentários e anexos.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">204</span> | Excluído |
+| <span class="nx-status nx-status--client">400</span> | Faltou `confirm=true` |
+| <span class="nx-status nx-status--client">403</span> | Chave só de leitura, ou quem gerou a chave não é Owner/Admin |
+| <span class="nx-status nx-status--client">404</span> | Space não existe neste workspace |
+| <span class="nx-status nx-status--client">409</span> | O space ainda tem tarefas ativas; `detail` diz quantas |
 
 ## Tarefas
 
@@ -602,6 +657,7 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Descrição | 10.000 caracteres |
 | `externalReference` | 100 caracteres |
 | Nome da chave | 80 caracteres |
+| Nome do space | 200 caracteres |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |

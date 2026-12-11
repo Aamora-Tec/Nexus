@@ -15,6 +15,7 @@
 @inject IJSRuntime JS
 @inject WorkspaceAccessGuard AccessGuard
 @inject ToastService Toasts
+@inject SpaceService Spaces
 @inject CheckinService Checkins
 
 <PageTitle>@(workspace?.Name ?? "Workspace") · Nexus</PageTitle>
@@ -394,19 +395,9 @@
 
         isSaving = true;
 
-        var maxSortOrder = spaces!.Count == 0 ? -1 : spaces.Max(s => s.SortOrder);
-
-        await using (var db = await DbFactory.CreateDbContextAsync())
-        {
-            db.Spaces.Add(new Space
-            {
-                Id = Guid.NewGuid(),
-                WorkspaceId = WorkspaceId,
-                Name = createModel.Name.Trim(),
-                SortOrder = maxSortOrder + 1
-            });
-            await db.SaveChangesAsync();
-        }
+        var authState = await AuthStateTask!;
+        await Spaces.CreateAsync(WorkspaceId, createModel.Name,
+            new SpaceActor(authState.User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier)));
 
         showCreateForm = false;
         isSaving = false;

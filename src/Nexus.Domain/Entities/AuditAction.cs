@@ -25,4 +25,6 @@ public enum AuditAction
     WorkspaceSubscriptionCanceled,
     WorkItemDeleted,
     WorkItemRestored,
+    SpaceCreated,
+    SpaceDeleted,
 }
