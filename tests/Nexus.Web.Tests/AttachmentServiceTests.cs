@@ -57,7 +57,7 @@ public class AttachmentServiceTests
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory, AttachmentService attachments) =>
         new(factory, new WorkItemService(factory, new WorkItemQueryService(factory)), new CheckinService(factory), new CommentService(factory), new TrashService(factory),
             new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory),
-            new SprintService(factory, new WorkItemQueryService(factory)), TestDocs.Service(factory), WebhookServiceTests.Service(factory), attachments,
+            new SprintService(factory, new WorkItemQueryService(factory)), TestDocs.Service(factory), WebhookServiceTests.Service(factory), attachments, TestMembers.Service(factory),
             new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     private static Task<StructureOutcome<WorkItemAttachment>> UploadAsync(AttachmentService service, Guid workspaceId, byte[] bytes, string name = "foto.png", string type = "image/png", string user = "ana", long? length = null) =>

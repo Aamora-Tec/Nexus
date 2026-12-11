@@ -83,6 +83,7 @@ public static class IntegrationApiEndpoints
         api.MapSprints();
         api.MapDocs();
         api.MapWebhooks();
+        api.MapMembers();
         api.MapAttachments(AttachmentService.LargestLimitBytes(app.ServiceProvider.GetRequiredService<IConfiguration>()));
 
         return app;

@@ -66,6 +66,11 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/attachments`](#post-attachments) | Anexa um arquivo (multipart) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/attachments/{id}/content`](#get-attachment-content) | Baixa um anexo |
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/attachments/{id}?confirm=true`](#delete-attachment) | Exclui um anexo |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/invites`](#get-invites) | Convites pendentes (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/invites`](#post-invites) | Convida uma pessoa (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/invites/{id}`](#delete-invite) | Cancela um convite (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/members/{userId}`](#patch-member) | Troca o papel de um membro (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/members/{userId}?confirm=true`](#delete-member) | Remove um membro (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -630,6 +635,69 @@ O arquivo, sempre como download (`Content-Disposition: attachment`), com o tipo 
 
 O arquivo é apagado de vez. A chave exclui os anexos enviados por quem a gerou; os de outras
 pessoas, só se quem gerou a chave for Owner ou Admin (`403` nos outros casos).
+
+## Membros e convites
+
+Tudo aqui é de Owner ou Admin, e com regras **mais estreitas que as da tela**, para que uma chave
+vazada não consiga tomar o workspace:
+
+- convite e troca de papel só para `Member` ou `Admin`; nunca `Owner`;
+- o papel de um Owner não muda, e um Owner não é removido, pela API (isso continua na tela);
+- a chave não remove quem a gerou.
+
+A lista de membros é a de sempre, em [`GET /members`](#get-members). Tudo vai para o log de
+auditoria com a chave como autora.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/invites` { #get-invites }
+
+```json
+[ { "id": "...", "email": "nova@acme.com.br", "role": "Member", "createdAtUtc": "...", "expiresAtUtc": "...", "expired": false } ]
+```
+
+Inclui os expirados, que podem ser reenviados convidando o mesmo e-mail de novo.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/invites` { #post-invites }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `email` | sim | E-mail de quem vai entrar |
+| `role` | não | `Member` (padrão) ou `Admin` |
+
+O Nexus manda o e-mail com o link de aceite (válido por 7 dias); **ninguém entra sem aceitar**.
+Convidar de novo um e-mail com convite pendente reenvia o mesmo convite.
+
+=== "Resposta 201"
+
+    ```json
+    { "invite": { "id": "...", "email": "nova@acme.com.br", "role": "Member", "...": "..." }, "emailSent": true }
+    ```
+
+    `emailSent: false` quer dizer que o convite foi gravado mas o e-mail não saiu: avise a pessoa
+    por outro canal.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | Convite enviado |
+| <span class="nx-status nx-status--client">400</span> | E-mail inválido, a pessoa já é membro, ou `role: Owner` |
+| <span class="nx-status nx-status--client">403</span> | Chave sem poder de Owner/Admin |
+| <span class="nx-status nx-status--client">409</span> | O plano não tem mais lugar (convites pendentes contam) |
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/invites/{id}` { #delete-invite }
+
+Cancela um convite pendente; o link enviado deixa de funcionar.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/members/{userId}` { #patch-member }
+
+```json
+{ "role": "Admin" }
+```
+
+`Member` ou `Admin`. O `userId` é o `id` de [`/members`](#get-members). Num Owner, `403`.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/members/{userId}?confirm=true` { #delete-member }
+
+A pessoa perde o acesso ao workspace; as tarefas atribuídas a ela continuam existindo. Owners e
+quem gerou a chave não são removidos pela API (`403`).
 
 ## Tarefas
 

@@ -29,6 +29,7 @@ public sealed class NexusTools(
     DocService docs,
     Services.Webhooks.WebhookService webhooks,
     AttachmentService attachments,
+    MemberService members,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -843,6 +844,75 @@ public sealed class NexusTools(
         {
             StructureOutcomeStatus.Ok => $"Anexo \"{outcome.Value!.FileName}\" excluído.",
             StructureOutcomeStatus.NotFound => throw new McpException("Anexo não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_invites"), Description("Convites pendentes do workspace, inclusive os expirados. Só Owner/Admin.")]
+    public async Task<IReadOnlyList<InviteResponse>> ListInvites(ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return (await members.ListInvitesAsync(workspaceId, ct)).Select(MemberEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "invite_member"), Description("Convida uma pessoa por e-mail; ela só entra depois de aceitar pelo link. Só Owner/Admin. Papel Member ou Admin (nunca Owner). Confirme o e-mail com a pessoa antes.")]
+    public async Task<InviteCreatedResponse> InviteMember(
+        ClaimsPrincipal user,
+        [Description("E-mail de quem vai ser convidado.")] string email,
+        [Description("Member (padrão) ou Admin.")] WorkspaceRole role = WorkspaceRole.Member,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await members.InviteAsync(workspaceId, email, role, MemberEndpoints.Actor(user), ct);
+        return outcome.Status == StructureOutcomeStatus.Ok
+            ? new InviteCreatedResponse(MemberEndpoints.ToResponse(outcome.Value!), EmailSent: outcome.ActiveTasks == 0)
+            : throw new McpException(outcome.ErrorText);
+    }
+
+    [McpServerTool(Name = "cancel_invite"), Description("Cancela um convite pendente; o link enviado deixa de funcionar. Só Owner/Admin.")]
+    public async Task<string> CancelInvite(ClaimsPrincipal user, [Description("Id do convite (veja list_invites).")] Guid inviteId, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return await members.CancelInviteAsync(workspaceId, inviteId, MemberEndpoints.Actor(user), ct)
+            ? "Convite cancelado."
+            : throw new McpException("Convite pendente não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "set_member_role"), Description("Troca o papel de um membro para Member ou Admin. Só Owner/Admin. O papel de um Owner só muda pela tela.")]
+    public async Task<MemberResponse> SetMemberRole(
+        ClaimsPrincipal user,
+        [Description("Id do membro (veja list_members).")] string userId,
+        [Description("Member ou Admin.")] WorkspaceRole role,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await members.ChangeRoleAsync(workspaceId, userId, role, MemberEndpoints.Actor(user), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => MemberEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Membro não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "remove_member"), Description("Remove um membro do workspace. Só Owner/Admin e com confirm=true. Owners e quem gerou a chave não são removidos pela API. Confirme com a pessoa antes.")]
+    public async Task<string> RemoveMember(
+        ClaimsPrincipal user,
+        [Description("Id do membro (veja list_members).")] string userId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Remoção não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await members.RemoveAsync(workspaceId, userId, MemberEndpoints.Actor(user), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"{ApiMapping.DisplayNameOf(outcome.Value!.User.DisplayName, outcome.Value.User.Email)} foi removido do workspace.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Membro não encontrado neste workspace."),
             _ => throw new McpException(outcome.ErrorText),
         };
     }

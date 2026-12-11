@@ -74,6 +74,11 @@ disparam normalmente.
 | `test_webhook` | Envia um ping de teste (Owner/Admin) | sim |
 | `list_attachments` | Anexos de uma tarefa, com o link para baixar pela API | não |
 | `delete_attachment` | Exclui um anexo; exige `confirm: true` | sim |
+| `list_invites` | Convites pendentes (Owner/Admin) | sim |
+| `invite_member` | Convida por e-mail, como Member ou Admin (Owner/Admin) | sim |
+| `cancel_invite` | Cancela um convite pendente (Owner/Admin) | sim |
+| `set_member_role` | Troca o papel para Member ou Admin; nunca mexe em Owner (Owner/Admin) | sim |
+| `remove_member` | Remove um membro; exige `confirm: true`; nunca Owner (Owner/Admin) | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |

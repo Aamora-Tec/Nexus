@@ -54,7 +54,7 @@ public class SprintServiceTests
 
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory) =>
         new(factory, Tasks(factory), new CheckinService(factory), new CommentService(factory), new TrashService(factory),
-            new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), Sprints(factory), TestDocs.Service(factory), WebhookServiceTests.Service(factory), TestAttachments.Service(factory),
+            new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), Sprints(factory), TestDocs.Service(factory), WebhookServiceTests.Service(factory), TestAttachments.Service(factory), TestMembers.Service(factory),
             new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     private static readonly DateOnly Monday = new(2026, 12, 14);
