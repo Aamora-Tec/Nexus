@@ -1,0 +1,140 @@
+@page "/workspaces/{WorkspaceId:guid}/trash"
+@attribute [Authorize]
+@using System.Security.Claims
+@using Nexus.Domain.Entities
+@using Nexus.Infrastructure.Data
+@using Nexus.Web.Authorization
+@using Nexus.Web.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IAuthorizationService AuthorizationService
+@inject NavigationContextService NavContext
+@inject ToastService Toasts
+@inject TrashService Trash
+@inject IConfiguration Configuration
+
+<PageTitle>Lixeira · @(workspace?.Name ?? "Workspace") · Nexus</PageTitle>
+
+<div class="page-container page-container--wide">
+    @if (notFound)
+    {
+        <EmptyState Icon="lock" Title="Workspace não encontrado" Description="Ele pode ter sido excluído, ou você não faz mais parte dele.">
+            <a class="btn btn-secondary" href="/workspaces">Ver meus workspaces</a>
+        </EmptyState>
+    }
+    else if (workspace is null || items is null)
+    {
+        <Skeleton Variant="text" Count="6" Label="Carregando a lixeira…" />
+    }
+    else
+    {
+        <PageHeader Title="@workspace.Name">
+            <Breadcrumbs><a href="/workspaces">Workspaces</a></Breadcrumbs>
+        </PageHeader>
+        <WorkspaceTabs WorkspaceId="WorkspaceId" Active="trash" CanManage="isAdmin" />
+
+        <section class="card" aria-labelledby="trash-title">
+            <h2 id="trash-title" class="form-section-title">Lixeira</h2>
+            <p class="form-section-description">Tarefas excluídas ficam aqui por @retentionDays dias. Depois disso são apagadas de vez, com comentários e anexos.</p>
+
+            @if (items.Count == 0)
+            {
+                <EmptyState Icon="trash" Title="A lixeira está vazia" Description="Quando alguém excluir uma tarefa, ela aparece aqui e pode ser restaurada." />
+            }
+            else
+            {
+                <table class="data-table">
+                    <thead><tr><th>Tarefa</th><th>Lista</th><th>Excluída em</th><th>Por</th><th>Apagada de vez em</th><th><span class="sr-only">Ações</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var item in items)
+                        {
+                            <tr>
+                                <td><span class="tabular">@item.Code</span> @item.Title</td>
+                                <td>@item.TaskList.Name</td>
+                                <td class="tabular">@item.DeletedAtUtc!.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>@item.DeletedByName</td>
+                                <td class="tabular cell-muted">@item.DeletedAtUtc.Value.AddDays(retentionDays).ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td class="cell-actions">
+                                    <button type="button" class="btn btn-secondary btn-sm @(restoringId == item.Id ? "is-loading" : "")" disabled="@(restoringId is not null)" @onclick="() => RestoreAsync(item)">
+                                        Restaurar
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid WorkspaceId { get; set; }
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private Workspace? workspace;
+    private bool notFound;
+    private bool isAdmin;
+    private Guid? loadedWorkspaceId;
+    private IReadOnlyList<WorkItem>? items;
+    private Guid? restoringId;
+    private int retentionDays;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedWorkspaceId == WorkspaceId) return;
+        loadedWorkspaceId = WorkspaceId;
+        notFound = false;
+        workspace = null;
+        items = null;
+        retentionDays = Configuration.GetValue("TRASH_RETENTION_DAYS", TrashService.DefaultRetentionDays);
+
+        var authState = await AuthStateTask!;
+        var member = await AuthorizationService.AuthorizeAsync(authState.User, WorkspaceId, new WorkspaceAccessRequirement(WorkspaceRole.Member));
+        if (!member.Succeeded)
+        {
+            notFound = true;
+            return;
+        }
+
+        isAdmin = (await AuthorizationService.AuthorizeAsync(authState.User, WorkspaceId, new WorkspaceAccessRequirement(WorkspaceRole.Admin))).Succeeded;
+        await using (var db = await DbFactory.CreateDbContextAsync())
+        {
+            workspace = await db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == WorkspaceId);
+        }
+
+        if (workspace is null)
+        {
+            notFound = true;
+            return;
+        }
+
+        NavContext.SetWorkspace(WorkspaceId, workspace.Name);
+        items = await Trash.ListAsync(WorkspaceId);
+    }
+
+    private async Task RestoreAsync(WorkItem item)
+    {
+        var authState = await AuthStateTask!;
+        // Revalida no servidor: a pessoa pode ter saído do workspace com a página aberta.
+        if (!(await AuthorizationService.AuthorizeAsync(authState.User, WorkspaceId, new WorkspaceAccessRequirement(WorkspaceRole.Member))).Succeeded)
+        {
+            notFound = true;
+            return;
+        }
+
+        restoringId = item.Id;
+        var userId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var outcome = await Trash.RestoreAsync(WorkspaceId, item.Id.ToString(), new TrashActor(userId, ""));
+        restoringId = null;
+        Toasts.Show(outcome.Status switch
+        {
+            TrashOutcomeStatus.NotFound => "Essa tarefa já não está na lixeira.",
+            TrashOutcomeStatus.OkExternalReferenceCleared => $"{item.Code} restaurada, sem a referência externa: outra tarefa já usa a mesma.",
+            _ => $"{item.Code} restaurada para a lista {item.TaskList.Name}.",
+        });
+        items = await Trash.ListAsync(WorkspaceId);
+    }
+}

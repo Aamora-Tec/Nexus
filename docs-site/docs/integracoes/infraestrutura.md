@@ -64,7 +64,7 @@ para isso não valia a pena.
 | `APPLY_MIGRATIONS_ON_STARTUP` | `true` em produção: o app aplica as migrations ao subir. Não há rollback automático, então faça [backup](../self-hosted/backup.md) antes de uma migration destrutiva |
 | `PUBLIC_BASE_URL` | Endereço público (`https://nexus.aamora.com.br`). Usado nos links de e-mail e no campo `url` da API |
 | `UPLOADS_PATH` | Pasta dos anexos (volume persistente) |
-| `AUDIT_LOG_RETENTION_DAYS`, `NOTIFICATION_RETENTION_DAYS`, `COMMERCIAL_CONTACT_RETENTION_DAYS` | Retenção aplicada pelo job diário (LGPD) |
+| `AUDIT_LOG_RETENTION_DAYS`, `NOTIFICATION_RETENTION_DAYS`, `COMMERCIAL_CONTACT_RETENTION_DAYS`, `TRASH_RETENTION_DAYS` | Retenção aplicada pelo job diário (LGPD e lixeira de tarefas) |
 | `DataProtection__CertificatePath` / `__CertificatePassword` | Certificado que cifra o anel de chaves (cookies, antiforgery). Sem ele, Windows usa DPAPI; em Linux sem certificado o app **se recusa a subir**, a não ser com `DataProtection__AllowUnprotectedKeys=true` (só local) |
 | `Asaas__*` | Ver [Asaas](asaas.md) |
 | `Smtp__*`, `Redis__ConnectionString` | Acima |

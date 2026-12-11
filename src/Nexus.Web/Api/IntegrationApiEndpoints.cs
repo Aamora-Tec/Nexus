@@ -75,6 +75,7 @@ public static class IntegrationApiEndpoints
         api.MapCheckins();
         api.MapTimeEntries();
         api.MapComments();
+        api.MapTrash();
 
         return app;
     }
@@ -109,7 +110,7 @@ public static class IntegrationApiEndpoints
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status403Forbidden,
                 title: "Chave só de leitura",
-                detail: "Esta chave só consulta. Para criar ou atualizar tarefas, gere uma chave de leitura e escrita em Configurações do workspace, Integrações.");
+                detail: "Esta chave só consulta. Para criar, atualizar ou excluir, gere uma chave de leitura e escrita em Configurações do workspace, Integrações.");
         }
 
         return await next(context);

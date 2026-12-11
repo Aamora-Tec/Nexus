@@ -8,6 +8,9 @@ public class CustomFieldValueConfiguration : IEntityTypeConfiguration<CustomFiel
 {
     public void Configure(EntityTypeBuilder<CustomFieldValue> builder)
     {
+        // Acompanha o filtro da lixeira (#198): o que é da tarefa excluída some junto com ela.
+        builder.HasQueryFilter(v => v.WorkItem.DeletedAtUtc == null);
+
         builder.Property(v => v.Value).HasMaxLength(2000).IsRequired();
 
         // Cascade: deleting a WorkItem should delete its custom field values.

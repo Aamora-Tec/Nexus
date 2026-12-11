@@ -13,7 +13,9 @@ public enum WebhookEvents
     CommentCreated = 16,
     CommentUpdated = 32,
     CommentDeleted = 64,
-    All = TaskCreated | TaskUpdated | TaskStatusChanged | TaskAssigneeChanged | CommentCreated | CommentUpdated | CommentDeleted,
+    TaskDeleted = 128,
+    TaskRestored = 256,
+    All = TaskCreated | TaskUpdated | TaskStatusChanged | TaskAssigneeChanged | CommentCreated | CommentUpdated | CommentDeleted | TaskDeleted | TaskRestored,
 }
 
 public static class WebhookEventNames
@@ -26,6 +28,8 @@ public static class WebhookEventNames
     public const string CommentCreated = "comment.created";
     public const string CommentUpdated = "comment.updated";
     public const string CommentDeleted = "comment.deleted";
+    public const string TaskDeleted = "task.deleted";
+    public const string TaskRestored = "task.restored";
 
     // O nome que vai no cabeçalho X-Nexus-Event e no campo "type" do corpo.
     public static string Of(WebhookEvents single) => single switch
@@ -37,6 +41,8 @@ public static class WebhookEventNames
         WebhookEvents.CommentCreated => CommentCreated,
         WebhookEvents.CommentUpdated => CommentUpdated,
         WebhookEvents.CommentDeleted => CommentDeleted,
+        WebhookEvents.TaskDeleted => TaskDeleted,
+        WebhookEvents.TaskRestored => TaskRestored,
         _ => throw new ArgumentOutOfRangeException(nameof(single), single, "Não é um evento único."),
     };
 }

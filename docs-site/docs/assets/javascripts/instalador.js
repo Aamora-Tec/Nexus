@@ -54,6 +54,7 @@
       { nome: 'AUDIT_LOG_RETENTION_DAYS', padrao: '730', descricao: 'Dias de retenção do log de auditoria.' },
       { nome: 'NOTIFICATION_RETENTION_DAYS', padrao: '180', descricao: 'Dias de retenção das notificações.' },
       { nome: 'WEBHOOK_DELIVERY_RETENTION_DAYS', padrao: '30', descricao: 'Dias de retenção das entregas de webhook.' },
+      { nome: 'TRASH_RETENTION_DAYS', padrao: '30', descricao: 'Dias que a tarefa excluída fica na lixeira antes de ser apagada de vez.' },
       { nome: 'COMMERCIAL_CONTACT_RETENTION_DAYS', padrao: '365', descricao: 'Dias de retenção dos contatos do formulário comercial.' },
       { nome: 'Logging__LogLevel__Default', padrao: 'Warning', descricao: 'Nível de log no stdout; Information para investigar.' }
     ] },

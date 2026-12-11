@@ -11,6 +11,8 @@
 @inject WorkItemQueryService QueryService
 @inject Nexus.Web.Services.Webhooks.WorkItemEventPublisher Events
 @inject CommentService Comments
+@inject TrashService Trash
+@inject IConfiguration Configuration
 @inject Nexus.Web.Services.TimeTracking.TimeTrackingService TimeTracking
 @inject Nexus.Web.Services.TimeTracking.ContractService Contracts
 @inject AttachmentStorageService Storage
@@ -36,6 +38,9 @@
                 <div class="sheet-header-actions">
                     <button type="button" class="btn btn-secondary btn-sm" @onclick="EnterEditMode">
                         <Icon Name="edit" /> Editar
+                    </button>
+                    <button type="button" class="icon-btn icon-btn--sm" @onclick="HandleDeleteTask">
+                        <Icon Name="trash" Label="Excluir tarefa" />
                     </button>
                     <button type="button" class="icon-btn icon-btn--sm" @onclick="CloseAsync">
                         <Icon Name="x" Label="Fechar painel" />
@@ -859,6 +864,51 @@
         }
 
         await LoadAttachmentsAsync();
+    }
+
+    // Lixeira (#198): a tarefa sai das telas, mas qualquer membro restaura pela aba Lixeira do workspace.
+    private async Task HandleDeleteTask()
+    {
+        if (editingId is null || confirm is null)
+        {
+            return;
+        }
+
+        var retention = Configuration.GetValue("TRASH_RETENTION_DAYS", TrashService.DefaultRetentionDays);
+        var request = new ConfirmRequest(
+            Title: $"Excluir {TicketCode} \"{model.Title}\"?",
+            Message: $"A tarefa vai para a lixeira do workspace. Dá para restaurar por {retention} dias; depois ela é apagada de vez, com comentários e anexos.",
+            ConfirmLabel: "Excluir tarefa");
+        if (!await confirm.AskAsync(request))
+        {
+            return;
+        }
+
+        var workspaceId = await QueryService.GetWorkspaceIdForListAsync(TaskListId);
+        if (workspaceId is null)
+        {
+            return;
+        }
+
+        var authState = await AuthStateTask!;
+        // Revalida no servidor: a pessoa pode ter saído do workspace com o painel aberto.
+        if (!(await AuthorizationService.AuthorizeAsync(authState.User, workspaceId.Value, new WorkspaceAccessRequirement(WorkspaceRole.Member))).Succeeded)
+        {
+            return;
+        }
+
+        var outcome = await Trash.DeleteAsync(workspaceId.Value, editingId.Value.ToString(),
+            new TrashActor(authState.User.FindFirstValue(ClaimTypes.NameIdentifier), ""));
+        await CloseAsync();
+        if (outcome.Status != TrashOutcomeStatus.NotFound)
+        {
+            Toasts.Show($"{TicketCode} foi para a lixeira.");
+        }
+
+        if (OnSaved.HasDelegate)
+        {
+            await OnSaved.InvokeAsync();
+        }
     }
 
     private async Task HandleDeleteAttachment(Guid attachmentId, string fileName)

@@ -8,6 +8,7 @@
     <a class="@Cls("members")" href="@($"/workspaces/{WorkspaceId}/members")" aria-current="@Current("members")"><Icon Name="team" /> Membros</a>
     <a class="@Cls("checkin")" href="@($"/workspaces/{WorkspaceId}/checkin")" aria-current="@Current("checkin")"><Icon Name="flag" /> Check-in</a>
     <a class="@Cls("hours")" href="@($"/workspaces/{WorkspaceId}/hours")" aria-current="@Current("hours")"><Icon Name="clock" /> Horas</a>
+    <a class="@Cls("trash")" href="@($"/workspaces/{WorkspaceId}/trash")" aria-current="@Current("trash")"><Icon Name="trash" /> Lixeira</a>
     @if (CanManage)
     {
         <a class="@Cls("settings")" href="@($"/workspaces/{WorkspaceId}/settings")" aria-current="@Current("settings")"><Icon Name="settings" /> Configurações</a>
@@ -17,7 +18,7 @@
 @code {
     [Parameter, EditorRequired] public Guid WorkspaceId { get; set; }
 
-    /// <summary>overview, docs, chat, members, hours ou settings.</summary>
+    /// <summary>overview, docs, chat, members, checkin, hours, trash ou settings.</summary>
     [Parameter, EditorRequired] public string Active { get; set; } = "overview";
 
     [Parameter] public bool CanManage { get; set; }

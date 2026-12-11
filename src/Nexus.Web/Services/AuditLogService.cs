@@ -6,13 +6,14 @@ namespace Nexus.Web.Services;
 
 public class AuditLogService(IDbContextFactory<AppDbContext> dbFactory)
 {
-    public async Task LogAsync(string? actorUserId, AuditAction action, string? targetId = null, string? detail = null, CancellationToken ct = default)
+    public async Task LogAsync(string? actorUserId, AuditAction action, string? targetId = null, string? detail = null, CancellationToken ct = default, Guid? actorApiKeyId = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         db.AuditLogEntries.Add(new AuditLogEntry
         {
             Id = Guid.NewGuid(),
             ActorUserId = actorUserId,
+            ActorApiKeyId = actorApiKeyId,
             Action = action,
             TargetId = targetId,
             Detail = detail,

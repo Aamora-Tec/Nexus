@@ -123,6 +123,31 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
         await db.SaveChangesAsync(ct);
     }
 
+    // A tarefa já está na lixeira: o filtro global a esconderia, então a busca ignora o filtro.
+    public Task TaskDeletedAsync(AppDbContext db, Guid workItemId, EventActor? actor, CancellationToken ct = default) =>
+        TaskLifecycleAsync(db, WebhookEvents.TaskDeleted, workItemId, actor, ct);
+
+    public Task TaskRestoredAsync(AppDbContext db, Guid workItemId, EventActor? actor, CancellationToken ct = default) =>
+        TaskLifecycleAsync(db, WebhookEvents.TaskRestored, workItemId, actor, ct);
+
+    private async Task TaskLifecycleAsync(AppDbContext db, WebhookEvents single, Guid workItemId, EventActor? actor, CancellationToken ct)
+    {
+        var item = await LoadAsync(db, workItemId, ct, includeDeleted: true);
+        if (item is null)
+        {
+            return;
+        }
+
+        var workspaceId = item.TaskList.Space.WorkspaceId;
+        if (!await webhooks.AnySubscriberAsync(db, workspaceId, single, ct))
+        {
+            return;
+        }
+
+        await EnqueueAsync(db, workspaceId, single, item, await ActorAsync(db, actor, ct), previous: null, comment: null, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
     public async Task CommentCreatedAsync(AppDbContext db, Guid commentId, EventActor? actor, CancellationToken ct = default)
     {
         var comment = await LoadCommentAsync(db, commentId, ct);
@@ -209,7 +234,7 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
 
     private static IEnumerable<WebhookEvents> Singles(WebhookEvents flags)
     {
-        foreach (var single in new[] { WebhookEvents.TaskCreated, WebhookEvents.TaskUpdated, WebhookEvents.TaskStatusChanged, WebhookEvents.TaskAssigneeChanged, WebhookEvents.CommentCreated, WebhookEvents.CommentUpdated, WebhookEvents.CommentDeleted })
+        foreach (var single in new[] { WebhookEvents.TaskCreated, WebhookEvents.TaskUpdated, WebhookEvents.TaskStatusChanged, WebhookEvents.TaskAssigneeChanged, WebhookEvents.CommentCreated, WebhookEvents.CommentUpdated, WebhookEvents.CommentDeleted, WebhookEvents.TaskDeleted, WebhookEvents.TaskRestored })
         {
             if ((flags & single) == single)
             {
@@ -243,8 +268,8 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
     }
 
     // Instância própria, sem rastreamento: o chamador pode ter a tarefa rastreada no mesmo contexto.
-    private static Task<WorkItem?> LoadAsync(AppDbContext db, Guid workItemId, CancellationToken ct) =>
-        db.WorkItems.AsNoTracking()
+    private static Task<WorkItem?> LoadAsync(AppDbContext db, Guid workItemId, CancellationToken ct, bool includeDeleted = false) =>
+        (includeDeleted ? db.WorkItems.IgnoreQueryFilters() : db.WorkItems).AsNoTracking()
             .Include(w => w.Status)
             .Include(w => w.Assignee)
             .Include(w => w.TaskList).ThenInclude(l => l.Space)

@@ -23,4 +23,6 @@ public enum AuditAction
     BusinessOrderCreated,
     BusinessLicenseIssued,
     WorkspaceSubscriptionCanceled,
+    WorkItemDeleted,
+    WorkItemRestored,
 }

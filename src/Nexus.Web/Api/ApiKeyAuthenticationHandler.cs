@@ -23,6 +23,9 @@ public static class ApiKeyClaims
     public static Guid GetWorkspaceId(this ClaimsPrincipal user) =>
         Guid.Parse(user.FindFirstValue(WorkspaceId) ?? throw new InvalidOperationException("Requisição sem chave de API autenticada."));
 
+    public static Guid? GetKeyId(this ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue(KeyId), out var id) ? id : null;
+
     public static string GetKeyName(this ClaimsPrincipal user) => user.FindFirstValue(KeyName) ?? "API";
 
     public static string? GetKeyCreatorUserId(this ClaimsPrincipal user) => user.FindFirstValue(CreatedByUserId);

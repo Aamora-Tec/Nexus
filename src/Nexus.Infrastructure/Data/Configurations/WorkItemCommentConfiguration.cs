@@ -8,6 +8,9 @@ public class WorkItemCommentConfiguration : IEntityTypeConfiguration<WorkItemCom
 {
     public void Configure(EntityTypeBuilder<WorkItemComment> builder)
     {
+        // Acompanha o filtro da lixeira (#198): o que é da tarefa excluída some junto com ela.
+        builder.HasQueryFilter(c => c.WorkItem.DeletedAtUtc == null);
+
         builder.Property(c => c.Content).HasMaxLength(4000).IsRequired();
 
         // Deleting the task deletes its comments too — single cascade path, no conflict.

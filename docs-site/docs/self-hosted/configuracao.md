@@ -77,6 +77,7 @@ Passo a passo: [Active Directory](active-directory.md).
 | `AUDIT_LOG_RETENTION_DAYS` | 730 | Retenção do log de auditoria |
 | `NOTIFICATION_RETENTION_DAYS` | 180 | Retenção das notificações |
 | `WEBHOOK_DELIVERY_RETENTION_DAYS` | 30 | Retenção das entregas de webhook |
+| `TRASH_RETENTION_DAYS` | 30 | Dias que a tarefa excluída fica na lixeira antes de ser apagada de vez |
 | `COMMERCIAL_CONTACT_RETENTION_DAYS` | 365 | Retenção dos contatos do formulário comercial |
 | `Logging__LogLevel__Default` | `Warning` | Nível de log; `Information` para investigar |
 
@@ -168,6 +169,7 @@ services:
       # AUDIT_LOG_RETENTION_DAYS: "730"
       # NOTIFICATION_RETENTION_DAYS: "180"
       # WEBHOOK_DELIVERY_RETENTION_DAYS: "30"
+      # TRASH_RETENTION_DAYS: "30"
       # COMMERCIAL_CONTACT_RETENTION_DAYS: "365"
       # Webhooks só para https e endereços públicos; true apenas em laboratório.
       # Webhooks__AllowInsecureUrls: "false"
