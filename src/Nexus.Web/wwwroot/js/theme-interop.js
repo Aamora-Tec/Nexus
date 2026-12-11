@@ -50,7 +50,10 @@
         var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
         root.setAttribute('data-theme', next);
         try {
-            localStorage.setItem('theme', next);
+            // Sem o aceite do aviso de cookies (cookie-consent.js), o tema vale só nesta visita.
+            if (window.nexusPreferenceStorageAllowed && window.nexusPreferenceStorageAllowed()) {
+                localStorage.setItem('theme', next);
+            }
         } catch (e) {
             // Private mode / blocked storage: the switch still works for this page view.
         }

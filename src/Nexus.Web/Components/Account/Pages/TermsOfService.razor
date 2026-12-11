@@ -5,14 +5,8 @@
 
 <div class="page-container legal-page prose">
     <h1>Termos de Uso</h1>
-    <p><em>Última atualização: 22/07/2026</em></p>
+    <p><em>Última atualização: 11/12/2026</em></p>
 
-    <div class="alert alert-warning" role="alert">
-        Este texto é um modelo inicial genérico, pensado para cobrir o essencial enquanto o
-        produto está em fase inicial de comercialização (cobrança via Asaas). Recomenda-se
-        revisão jurídica antes de considerá-lo definitivo — em especial a seção 4, assim que os
-        planos e preços forem definidos e publicados na página de contratação.
-    </div>
 
     <h2>1. Objeto e aceite</h2>
     <p>
@@ -69,8 +63,25 @@
         <li>Usar a plataforma para fins ilegais ou para armazenar conteúdo ilícito;</li>
         <li>Inserir dados pessoais sensíveis (art. 5º, II da LGPD — saúde, biometria, orientação sexual, convicção religiosa, etc.) sem necessidade real para o uso do produto;</li>
         <li>Tentar acessar workspaces, contas ou dados de terceiros sem autorização;</li>
-        <li>Revender, sublicenciar ou redistribuir o acesso ao Nexus sem autorização prévia por escrito.</li>
+        <li>Revender, sublicenciar ou redistribuir o acesso ao Nexus sem autorização prévia por escrito;</li>
+        <li>Sobrecarregar a plataforma de propósito, contornar os limites de uso da API ou explorar falhas de segurança em vez de reportá-las ao e-mail de contato.</li>
     </ul>
+
+    <h2>6a. API, MCP e webhooks</h2>
+    <ul>
+        <li>O Contratante pode criar chaves de API (leitura ou leitura e escrita) para integrar o workspace a outros sistemas, inclusive assistentes de IA pelo servidor MCP, e cadastrar webhooks que recebem eventos do workspace.</li>
+        <li>Cada chave vale só para o workspace em que foi criada. Guardar a chave em sigilo e revogá-la quando não for mais usada é responsabilidade do Contratante. Ações feitas com uma chave contam como feitas pelo Contratante e ficam registradas na trilha de auditoria.</li>
+        <li>Ao conectar um sistema externo, o Contratante decide enviar dados do workspace a ele. O tratamento feito por esse sistema é responsabilidade do Contratante e do fornecedor do sistema, não do Nexus.</li>
+        <li>A API tem limite de requisições por minuto, e o acesso pode depender do plano contratado.</li>
+    </ul>
+
+    <h2>6b. Plano Business instalado no cliente</h2>
+    <p>
+        No plano Business instalado nos servidores do Contratante (self-hosted), o Contratante
+        opera a própria instalação e é o controlador de todos os dados nela, inclusive os de
+        conta. O Nexus fornece o software e a chave de licença, e não tem acesso aos dados
+        dessa instalação.
+    </p>
 
     <h2>7. Disponibilidade do serviço</h2>
     <p>
@@ -97,9 +108,10 @@
 
     <h2>10. Rescisão e efeitos</h2>
     <p>
-        Ao encerrar a assinatura, recomendamos exportar os dados do workspace antes do
-        cancelamento. Dados de conta pessoal seguem o tratamento descrito na
-        <a href="/privacidade">Política de Privacidade</a> (seção 8 — retenção). O Nexus pode
+        Ao encerrar a assinatura, o workspace volta ao plano gratuito e os dados continuam
+        lá. Recomendamos exportar os dados que quiser guardar fora do Nexus, por exemplo pela
+        API. Dados de conta pessoal seguem o tratamento descrito na
+        <a href="/privacidade">Política de Privacidade</a> (seção 9, retenção). O Nexus pode
         suspender ou encerrar contas que violem a seção 6 (uso aceitável).
     </p>
 
