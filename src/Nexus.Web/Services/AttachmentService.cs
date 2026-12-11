@@ -63,7 +63,10 @@ public class AttachmentService(
         }
 
         var limit = await MaxBytesForWorkspaceAsync(workspaceId, ct);
-        var name = Path.GetFileName(fileName ?? "").Trim();
+        // Só o nome, sem caminho: corta nas duas barras, porque no Linux Path.GetFileName não trata
+        // a barra invertida como separador, e um cliente Windows manda "C:\pasta\arquivo.png".
+        var raw = fileName ?? "";
+        var name = raw[(raw.LastIndexOfAny(['/', '\\']) + 1)..].Trim();
         string? error = null;
         if (name.Length is 0 or > 255)
         {
