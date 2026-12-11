@@ -19,6 +19,7 @@ public sealed class NexusTools(
     IDbContextFactory<AppDbContext> dbFactory,
     WorkItemService tasks,
     CheckinService checkins,
+    CommentService comments,
     IConfiguration configuration)
 {
     private string? BaseUrl => configuration["PUBLIC_BASE_URL"];
@@ -179,6 +180,63 @@ public sealed class NexusTools(
             : CheckinEndpoints.ToResponse(result.Checkin!);
     }
 
+    [McpServerTool(Name = "list_comments"), Description("Lista os comentários de uma tarefa (id ou código TASK-12), do mais antigo para o mais recente, paginados (até 100 por página).")]
+    public async Task<CommentPageResponse> ListComments(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string taskIdOrCode,
+        [Description("Página, a partir de 1.")] int page = 1,
+        [Description("Itens por página, até 100.")] int pageSize = 50,
+        CancellationToken ct = default)
+    {
+        var result = await comments.ListAsync(WorkspaceOf(user), taskIdOrCode, page, pageSize, ct)
+            ?? throw new McpException($"Nenhuma tarefa \"{taskIdOrCode}\" neste workspace.");
+        return new CommentPageResponse(result.Items.Select(CommentEndpoints.ToResponse).ToList(), result.Page, result.PageSize, result.Total);
+    }
+
+    [McpServerTool(Name = "create_comment"), Description("Comenta numa tarefa (id ou código TASK-12). Exige chave de leitura e escrita. O comentário fica em nome de quem gerou a chave.")]
+    public async Task<CommentResponse> CreateComment(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string taskIdOrCode,
+        [Description("Texto do comentário, até 4000 caracteres.")] string content,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await comments.CreateAsync(WorkspaceOf(user), taskIdOrCode, content, user.GetKeyCreatorUserId(), EventActorOf(user), ct);
+        return outcome.Status switch
+        {
+            CommentOutcomeStatus.Ok => CommentEndpoints.ToResponse(outcome.Comment!),
+            CommentOutcomeStatus.TaskNotFound => throw new McpException($"Nenhuma tarefa \"{taskIdOrCode}\" neste workspace."),
+            _ => throw new McpException(outcome.Error ?? "Comentário inválido."),
+        };
+    }
+
+    [McpServerTool(Name = "update_comment"), Description("Edita um comentário. Exige chave de leitura e escrita. Só comentários de quem gerou a chave.")]
+    public async Task<CommentResponse> UpdateComment(
+        ClaimsPrincipal user,
+        [Description("Id do comentário (veja list_comments).")] Guid commentId,
+        [Description("Novo texto, até 4000 caracteres.")] string content,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await comments.UpdateAsync(WorkspaceOf(user), commentId, content, user.GetKeyCreatorUserId(), EventActorOf(user), ct);
+        return outcome.Status == CommentOutcomeStatus.Ok
+            ? CommentEndpoints.ToResponse(outcome.Comment!)
+            : throw new McpException(CommentError(outcome));
+    }
+
+    [McpServerTool(Name = "delete_comment"), Description("Exclui um comentário, de forma definitiva. Exige chave de leitura e escrita. Só comentários de quem gerou a chave. Confirme com a pessoa antes de excluir.")]
+    public async Task<string> DeleteComment(
+        ClaimsPrincipal user,
+        [Description("Id do comentário (veja list_comments).")] Guid commentId,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await comments.DeleteAsync(WorkspaceOf(user), commentId, user.GetKeyCreatorUserId(), EventActorOf(user), ct);
+        return outcome.Status == CommentOutcomeStatus.Ok
+            ? "Comentário excluído."
+            : throw new McpException(CommentError(outcome));
+    }
+
     // As mesmas recusas dos endpoints de /api/v1 (plano sem API, workspace arquivado), como erro
     // de ferramenta legível para o modelo, em vez de 403.
     private static Guid WorkspaceOf(ClaimsPrincipal user)
@@ -206,6 +264,16 @@ public sealed class NexusTools(
 
     private static WorkItemActor Actor(ClaimsPrincipal user) =>
         new(user.GetKeyCreatorUserId(), $"Assistente via \"{user.GetKeyName()}\"");
+
+    private static Services.Webhooks.EventActor EventActorOf(ClaimsPrincipal user) =>
+        new(user.GetKeyCreatorUserId(), $"Assistente via \"{user.GetKeyName()}\"");
+
+    private static string CommentError(CommentOutcome outcome) => outcome.Status switch
+    {
+        CommentOutcomeStatus.NotFound => "Comentário não encontrado neste workspace.",
+        CommentOutcomeStatus.NotAuthor => "A chave só edita ou exclui comentários de quem a gerou.",
+        _ => outcome.Error ?? "Comentário inválido.",
+    };
 
     private static string Errors(WorkItemOutcome outcome) =>
         outcome.Errors is null

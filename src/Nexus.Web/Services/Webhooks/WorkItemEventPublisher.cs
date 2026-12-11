@@ -125,14 +125,29 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
 
     public async Task CommentCreatedAsync(AppDbContext db, Guid commentId, EventActor? actor, CancellationToken ct = default)
     {
-        var comment = await db.WorkItemComments.AsNoTracking()
-            .Include(c => c.User)
-            .FirstOrDefaultAsync(c => c.Id == commentId, ct);
-        if (comment is null)
+        var comment = await LoadCommentAsync(db, commentId, ct);
+        if (comment is not null)
         {
-            return;
+            await CommentEventAsync(db, WebhookEvents.CommentCreated, comment, actor, previous: null, ct);
         }
+    }
 
+    public async Task CommentUpdatedAsync(AppDbContext db, Guid commentId, string previousContent, EventActor? actor, CancellationToken ct = default)
+    {
+        var comment = await LoadCommentAsync(db, commentId, ct);
+        if (comment is not null && comment.Content != previousContent)
+        {
+            await CommentEventAsync(db, WebhookEvents.CommentUpdated, comment, actor,
+                previous: new Dictionary<string, object?> { ["content"] = previousContent }, ct);
+        }
+    }
+
+    // O comentário já saiu do banco: quem chama passa a cópia de como ele estava (com User carregado).
+    public Task CommentDeletedAsync(AppDbContext db, WorkItemComment deleted, EventActor? actor, CancellationToken ct = default) =>
+        CommentEventAsync(db, WebhookEvents.CommentDeleted, deleted, actor, previous: null, ct);
+
+    private async Task CommentEventAsync(AppDbContext db, WebhookEvents single, WorkItemComment comment, EventActor? actor, object? previous, CancellationToken ct)
+    {
         var item = await LoadAsync(db, comment.WorkItemId, ct);
         if (item is null)
         {
@@ -140,7 +155,7 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
         }
 
         var workspaceId = item.TaskList.Space.WorkspaceId;
-        if (!await webhooks.AnySubscriberAsync(db, workspaceId, WebhookEvents.CommentCreated, ct))
+        if (!await webhooks.AnySubscriberAsync(db, workspaceId, single, ct))
         {
             return;
         }
@@ -151,10 +166,16 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
             content = comment.Content,
             author = comment.User is null ? null : ApiMapping.ToResponse(comment.User),
             createdAtUtc = comment.CreatedAtUtc,
+            updatedAtUtc = comment.UpdatedAtUtc,
         };
-        await EnqueueAsync(db, workspaceId, WebhookEvents.CommentCreated, item, await ActorAsync(db, actor, ct), previous: null, comment: commentBody, ct);
+        await EnqueueAsync(db, workspaceId, single, item, await ActorAsync(db, actor, ct), previous, comment: commentBody, ct);
         await db.SaveChangesAsync(ct);
     }
+
+    private static Task<WorkItemComment?> LoadCommentAsync(AppDbContext db, Guid commentId, CancellationToken ct) =>
+        db.WorkItemComments.AsNoTracking()
+            .Include(c => c.User)
+            .FirstOrDefaultAsync(c => c.Id == commentId, ct);
 
     private async Task EnqueueAsync(AppDbContext db, Guid workspaceId, WebhookEvents single, WorkItem item, PersonResponse? actor, object? previous, object? comment, CancellationToken ct)
     {
@@ -188,7 +209,7 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
 
     private static IEnumerable<WebhookEvents> Singles(WebhookEvents flags)
     {
-        foreach (var single in new[] { WebhookEvents.TaskCreated, WebhookEvents.TaskUpdated, WebhookEvents.TaskStatusChanged, WebhookEvents.TaskAssigneeChanged, WebhookEvents.CommentCreated })
+        foreach (var single in new[] { WebhookEvents.TaskCreated, WebhookEvents.TaskUpdated, WebhookEvents.TaskStatusChanged, WebhookEvents.TaskAssigneeChanged, WebhookEvents.CommentCreated, WebhookEvents.CommentUpdated, WebhookEvents.CommentDeleted })
         {
             if ((flags & single) == single)
             {

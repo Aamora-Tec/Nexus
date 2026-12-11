@@ -297,7 +297,7 @@ public class WorkItemService(
             .FirstAsync(w => w.Id == id, ct);
 
     // Aceita o id (GUID) ou o código mostrado às pessoas ("TASK-12", ou só "12").
-    private static Expression<Func<WorkItem, bool>> Match(string idOrCode)
+    internal static Expression<Func<WorkItem, bool>> Match(string idOrCode)
     {
         idOrCode = idOrCode.Trim();
         if (Guid.TryParse(idOrCode, out var id))

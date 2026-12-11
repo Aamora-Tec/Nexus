@@ -10,6 +10,7 @@
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject WorkItemQueryService QueryService
 @inject Nexus.Web.Services.Webhooks.WorkItemEventPublisher Events
+@inject CommentService Comments
 @inject Nexus.Web.Services.TimeTracking.TimeTrackingService TimeTracking
 @inject Nexus.Web.Services.TimeTracking.ContractService Contracts
 @inject AttachmentStorageService Storage
@@ -199,7 +200,7 @@
                                     <div class="comment-body">
                                         <div class="comment-meta">
                                             <span class="comment-author">@CommentAuthorLabel(comment)</span>
-                                            <time class="comment-time" datetime="@comment.CreatedAtUtc.ToString("o")">@comment.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy 'às' HH:mm")</time>
+                                            <time class="comment-time" datetime="@comment.CreatedAtUtc.ToString("o")">@comment.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy 'às' HH:mm")</time>@if (comment.UpdatedAtUtc is not null) { <span class="comment-time"> (editado)</span> }
                                         </div>
                                         <p class="comment-content">@comment.Content</p>
                                     </div>
@@ -209,7 +210,7 @@
                     }
                     <div class="task-comment-compose">
                         <label for="task-new-comment" class="sr-only">Novo comentário</label>
-                        <textarea id="task-new-comment" rows="2" placeholder="Escreva um comentário…" @bind="newCommentText" @bind:event="oninput" maxlength="4000"></textarea>
+                        <textarea id="task-new-comment" rows="2" placeholder="Escreva um comentário…" @bind="newCommentText" @bind:event="oninput" maxlength="@WorkItemComment.MaxContentLength"></textarea>
                         <button type="button" class="btn btn-sm @(isSavingComment ? "is-loading" : "")"
                                 disabled="@(isSavingComment || string.IsNullOrWhiteSpace(newCommentText))" @onclick="HandleAddComment">
                             Comentar
@@ -762,19 +763,11 @@
         var authState = await AuthStateTask!;
         var currentUserId = authState.User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-        await using (var db = await DbFactory.CreateDbContextAsync())
+        var workspaceId = await QueryService.GetWorkspaceIdForListAsync(TaskListId);
+        if (workspaceId is not null)
         {
-            var comment = new WorkItemComment
-            {
-                Id = Guid.NewGuid(),
-                WorkItemId = editingId.Value,
-                UserId = currentUserId,
-                Content = newCommentText.Trim(),
-                CreatedAtUtc = DateTime.UtcNow
-            };
-            db.WorkItemComments.Add(comment);
-            await db.SaveChangesAsync();
-            await Events.CommentCreatedAsync(db, comment.Id, new Nexus.Web.Services.Webhooks.EventActor(currentUserId));
+            await Comments.CreateAsync(workspaceId.Value, editingId.Value.ToString(), newCommentText, currentUserId,
+                new Nexus.Web.Services.Webhooks.EventActor(currentUserId));
         }
 
         newCommentText = "";

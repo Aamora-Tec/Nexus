@@ -339,6 +339,8 @@
                                     <label class="radio-option"><InputCheckbox @bind-Value="webhookModel.TaskAssigneeChanged" /> <span><strong>Responsável mudou</strong> (<code>task.assignee_changed</code>)</span></label>
                                     <label class="radio-option"><InputCheckbox @bind-Value="webhookModel.TaskUpdated" /> <span><strong>Outros campos mudaram</strong>: título, descrição, tipo, prioridade, datas (<code>task.updated</code>)</span></label>
                                     <label class="radio-option"><InputCheckbox @bind-Value="webhookModel.CommentCreated" /> <span><strong>Comentário novo</strong> (<code>comment.created</code>)</span></label>
+                                    <label class="radio-option"><InputCheckbox @bind-Value="webhookModel.CommentUpdated" /> <span><strong>Comentário editado</strong> (<code>comment.updated</code>)</span></label>
+                                    <label class="radio-option"><InputCheckbox @bind-Value="webhookModel.CommentDeleted" /> <span><strong>Comentário excluído</strong> (<code>comment.deleted</code>)</span></label>
                                 </fieldset>
                                 <div class="form-actions form-actions--end">
                                     <button type="submit" class="btn @(isSaving ? "is-loading" : "")" disabled="@isSaving"><Icon Name="plus" /> Cadastrar webhook</button>
@@ -504,6 +506,8 @@
         if (events.HasFlag(WebhookEvents.TaskAssigneeChanged)) parts.Add("responsável");
         if (events.HasFlag(WebhookEvents.TaskUpdated)) parts.Add("outros campos");
         if (events.HasFlag(WebhookEvents.CommentCreated)) parts.Add("comentários");
+        if (events.HasFlag(WebhookEvents.CommentUpdated)) parts.Add("comentário editado");
+        if (events.HasFlag(WebhookEvents.CommentDeleted)) parts.Add("comentário excluído");
         return string.Join(", ", parts);
     }
 
@@ -667,13 +671,17 @@
         public bool TaskStatusChanged { get; set; } = true;
         public bool TaskAssigneeChanged { get; set; } = true;
         public bool CommentCreated { get; set; }
+        public bool CommentUpdated { get; set; }
+        public bool CommentDeleted { get; set; }
 
         public WebhookEvents ToEvents() =>
             (TaskCreated ? WebhookEvents.TaskCreated : WebhookEvents.None)
             | (TaskUpdated ? WebhookEvents.TaskUpdated : WebhookEvents.None)
             | (TaskStatusChanged ? WebhookEvents.TaskStatusChanged : WebhookEvents.None)
             | (TaskAssigneeChanged ? WebhookEvents.TaskAssigneeChanged : WebhookEvents.None)
-            | (CommentCreated ? WebhookEvents.CommentCreated : WebhookEvents.None);
+            | (CommentCreated ? WebhookEvents.CommentCreated : WebhookEvents.None)
+            | (CommentUpdated ? WebhookEvents.CommentUpdated : WebhookEvents.None)
+            | (CommentDeleted ? WebhookEvents.CommentDeleted : WebhookEvents.None);
 
         public void Reset()
         {
@@ -684,6 +692,8 @@
             TaskStatusChanged = true;
             TaskAssigneeChanged = true;
             CommentCreated = false;
+            CommentUpdated = false;
+            CommentDeleted = false;
         }
     }
 
