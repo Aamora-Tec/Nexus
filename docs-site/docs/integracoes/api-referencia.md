@@ -51,6 +51,11 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--post">POST</span> | [`/sprints/{id}/complete`](#complete-sprint) | Encerra a sprint ativa |
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/sprints/{id}?confirm=true`](#delete-sprint) | Exclui uma sprint |
 | <span class="nx-verb nx-verb--put">PUT</span> | [`/tasks/{idOrCode}/sprint`](#put-task-sprint) | Põe a tarefa numa sprint ou no backlog |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/docs`](#get-docs) | Documentos do workspace |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/docs/{id}`](#get-doc) | Lê um documento |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/docs`](#post-docs) | Cria uma página de texto |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/docs/{id}`](#patch-doc) | Edita um documento |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/docs/{id}?confirm=true`](#delete-doc) | Exclui um documento |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -468,6 +473,50 @@ burndown é apagado.
 
 Uma sprint não encerrada da lista da tarefa; `null` devolve ao backlog. A tarefa entra no fim e
 ganha `updatedAtUtc` novo. Resposta: `{ "taskId", "code", "sprintId" }`.
+
+## Documentos
+
+Os documentos do workspace: páginas de texto, planilhas e arquivos importados. Pela API, o
+texto entra e sai como **texto puro**, uma linha por parágrafo; a formatação feita na tela
+(negrito, listas, títulos) não vem na leitura e é substituída numa gravação de `content`.
+
+A gravação passa pelo mesmo mecanismo da edição colaborativa: quem está com o documento aberto
+na tela recebe a mudança na hora, sem recarregar.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/docs` { #get-docs }
+
+```json
+[ { "id": "...", "title": "Ata da reunião", "type": "Text", "createdBy": { "id": "...", "name": "Ana Souza", "email": "..." },
+    "createdAtUtc": "...", "updatedAtUtc": "..." } ]
+```
+
+`type`: `Text`, `Spreadsheet` ou `File`. Até 500, do alterado mais recentemente para o mais antigo.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/docs/{id}` { #get-doc }
+
+Os mesmos campos, mais `content` (texto puro; `null` em planilhas e arquivos), `fileName` e
+`fileSizeBytes` (só arquivos) e `revision` (quantas alterações a página já teve).
+
+### <span class="nx-verb nx-verb--post">POST</span> `/docs` { #post-docs }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `title` | sim | Até 200 caracteres |
+| `content` | não | Texto puro, até 200.000 caracteres |
+
+Cria uma página de texto, em nome de quem gerou a chave.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/docs/{id}` { #patch-doc }
+
+`title` em qualquer documento. `content` só em página de texto, e **substitui o texto inteiro**:
+leia com `GET` antes e mande o texto completo. Se alguém editar na tela ao mesmo tempo, a
+alteração da API entra depois da dela, como uma edição a mais.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/docs/{id}?confirm=true` { #delete-doc }
+
+Exclusão definitiva. A chave exclui os documentos de quem a gerou; os de outras pessoas, só se
+quem gerou a chave for Owner ou Admin (`403` nos outros casos). Mensagens de chat que citavam o
+documento perdem o link.
 
 ## Tarefas
 
@@ -970,6 +1019,7 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Campos por lista / opções por campo | 50 / 100 |
 | Valor de campo personalizado | 2.000 caracteres |
 | Nome / meta da sprint | 200 / 1.000 caracteres |
+| Título / texto de documento | 200 / 200.000 caracteres |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |

@@ -55,7 +55,7 @@ public class CustomFieldServiceTests
 
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory) =>
         new(factory, Tasks(factory), new CheckinService(factory), new CommentService(factory), new TrashService(factory),
-            new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new SprintService(factory, new WorkItemQueryService(factory)),
+            new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new SprintService(factory, new WorkItemQueryService(factory)), TestDocs.Service(factory),
             new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     private static Task CreateTaskAsync(IDbContextFactory<AppDbContext> factory, Seed seed, Guid? listId = null) =>

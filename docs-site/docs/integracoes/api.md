@@ -15,7 +15,7 @@
 | Autenticação | `Authorization: Bearer nxk_...` (chave de API do workspace) |
 | Especificação | [`/openapi/v1.json`](https://nexus.aamora.com.br/openapi/v1.json), gerada pelo próprio app |
 | Limite | 120 chamadas por minuto por chave |
-| Escopo desta versão | workspace, spaces, listas, colunas de status, regras de transição, etiquetas, campos personalizados e sprints (criar, editar, excluir), membros, tarefas (criar, listar, buscar, atualizar, excluir e restaurar da lixeira), comentários, horas e check-in semanal |
+| Escopo desta versão | workspace, spaces, listas, colunas de status, regras de transição, etiquetas, campos personalizados, sprints e documentos (criar, editar, excluir), membros, tarefas (criar, listar, buscar, atualizar, excluir e restaurar da lixeira), comentários, horas e check-in semanal |
 
 ## Chaves de API
 
@@ -121,7 +121,7 @@ O passo a passo com código em C#, Python e curl está em [Receitas](api-receita
 
 - Avisar o seu sistema quando uma tarefa muda (webhook de saída): consulte com `updatedSince`.
 - Anexos e épicos.
-- Chat, docs e planilhas.
+- Chat e conteúdo de planilhas.
 
 A ordem de chegada dessas coisas segue as issues do projeto. Veja também o
 servidor MCP (#67),

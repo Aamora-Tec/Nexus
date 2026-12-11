@@ -61,6 +61,11 @@ disparam normalmente.
 | `complete_sprint` | Encerra a sprint ativa; o que não terminou volta ao backlog | sim |
 | `delete_sprint` | Exclui uma sprint planejada ou encerrada; exige `confirm: true` | sim |
 | `set_task_sprint` | Põe a tarefa numa sprint ou no backlog | sim |
+| `list_docs` | Documentos do workspace | não |
+| `get_doc` | Lê um documento, com o texto puro | não |
+| `create_doc` | Cria uma página de texto | sim |
+| `update_doc` | Renomeia ou substitui o texto de um documento | sim |
+| `delete_doc` | Exclui um documento; exige `confirm: true` | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |

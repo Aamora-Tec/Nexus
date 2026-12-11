@@ -26,6 +26,7 @@ public sealed class NexusTools(
     LabelService labels,
     CustomFieldService customFields,
     SprintService sprints,
+    DocService docs,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -659,6 +660,70 @@ public sealed class NexusTools(
         {
             StructureOutcomeStatus.Ok => new TaskSprintResponse(outcome.Value!.Id, outcome.Value.Code, outcome.Value.SprintId),
             StructureOutcomeStatus.NotFound => throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_docs"), Description("Lista os documentos do workspace (páginas de texto, planilhas e arquivos importados), do alterado mais recentemente para o mais antigo.")]
+    public async Task<IReadOnlyList<DocSummaryResponse>> ListDocs(ClaimsPrincipal user, CancellationToken ct = default) =>
+        (await docs.ListAsync(WorkspaceOf(user), ct)).Select(DocEndpoints.ToSummary).ToList();
+
+    [McpServerTool(Name = "get_doc"), Description("Lê um documento. content traz o texto puro, uma linha por parágrafo (só páginas de texto).")]
+    public async Task<DocResponse> GetDoc(ClaimsPrincipal user, [Description("Id do documento (veja list_docs).")] Guid docId, CancellationToken ct = default)
+    {
+        var doc = await docs.GetAsync(WorkspaceOf(user), docId, ct) ?? throw new McpException("Documento não encontrado neste workspace.");
+        return DocEndpoints.ToResponse(doc);
+    }
+
+    [McpServerTool(Name = "create_doc"), Description("Cria uma página de texto no workspace. Exige chave de leitura e escrita.")]
+    public async Task<DocResponse> CreateDoc(
+        ClaimsPrincipal user,
+        [Description("Título, até 200 caracteres.")] string title,
+        [Description("Texto puro, uma linha por parágrafo.")] string? content = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await docs.CreateAsync(WorkspaceOf(user), title, content, user.GetKeyCreatorUserId(), ct);
+        return outcome.Status == StructureOutcomeStatus.Ok ? DocEndpoints.ToResponse(outcome.Value!) : throw new McpException(outcome.ErrorText);
+    }
+
+    [McpServerTool(Name = "update_doc"), Description("Edita um documento. Exige chave de leitura e escrita. title em qualquer página; content (só texto) substitui o texto inteiro, então leia com get_doc antes e mande o texto completo.")]
+    public async Task<DocResponse> UpdateDoc(
+        ClaimsPrincipal user,
+        [Description("Id do documento.")] Guid docId,
+        [Description("Novo título.")] string? title = null,
+        [Description("Texto completo novo, uma linha por parágrafo.")] string? content = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await docs.UpdateAsync(WorkspaceOf(user), docId, title, content, user.GetKeyCreatorUserId(), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => DocEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Documento não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "delete_doc"), Description("Exclui um documento, de forma definitiva. Exige chave de leitura e escrita e confirm=true; só documentos de quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteDoc(
+        ClaimsPrincipal user,
+        [Description("Id do documento.")] Guid docId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var workspaceId = WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await docs.DeleteAsync(workspaceId, docId, await DocEndpoints.ActorAsync(user, admin, ct), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Documento \"{outcome.Value!.Title}\" excluído.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Documento não encontrado neste workspace."),
             _ => throw new McpException(outcome.ErrorText),
         };
     }

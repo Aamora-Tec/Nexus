@@ -81,6 +81,7 @@ public static class IntegrationApiEndpoints
         api.MapLabels();
         api.MapCustomFields();
         api.MapSprints();
+        api.MapDocs();
 
         return app;
     }
