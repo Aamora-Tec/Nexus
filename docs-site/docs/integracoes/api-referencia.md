@@ -24,6 +24,14 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--post">POST</span> | [`/spaces`](#post-spaces) | Cria um space (Owner/Admin) |
 | <span class="nx-verb nx-verb--patch">PATCH</span> | [`/spaces/{id}`](#patch-space) | Renomeia ou reordena um space (Owner/Admin) |
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/spaces/{id}?confirm=true`](#delete-space) | Exclui um space vazio (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/lists`](#post-lists) | Cria uma lista (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/lists/{id}`](#patch-list) | Renomeia ou reordena uma lista (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/lists/{id}?confirm=true`](#delete-list) | Exclui uma lista vazia (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/lists/{id}/statuses`](#post-status) | Cria uma coluna de status |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/statuses/{id}`](#patch-status) | Edita uma coluna de status |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/statuses/{id}`](#delete-status) | Exclui uma coluna de status |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/lists/{id}/transitions`](#get-transitions) | Regras de transição da lista |
+| <span class="nx-verb nx-verb--put">PUT</span> | [`/lists/{id}/transitions`](#put-transitions) | Troca as regras de transição (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -164,6 +172,116 @@ são apagadas de vez junto, com comentários e anexos.
 | <span class="nx-status nx-status--client">403</span> | Chave só de leitura, ou quem gerou a chave não é Owner/Admin |
 | <span class="nx-status nx-status--client">404</span> | Space não existe neste workspace |
 | <span class="nx-status nx-status--client">409</span> | O space ainda tem tarefas ativas; `detail` diz quantas |
+
+## Listas, colunas e transições
+
+Criar, editar e excluir **lista** e trocar as **regras de transição** é de Owner ou Admin, como na
+tela de fluxo de status. Criar, editar e excluir **coluna** vale para qualquer chave de leitura e
+escrita, como no quadro, onde qualquer membro cria coluna.
+
+Regras que protegem as tarefas, iguais às da tela:
+
+- A lista tem sempre exatamente uma coluna padrão (onde nasce a tarefa sem `statusId`).
+- Coluna com tarefas ativas não é excluída nem muda de `category`: mova as tarefas antes (`409`).
+- A coluna padrão não é excluída; marque outra como padrão antes.
+- Lista só é excluída sem tarefas ativas. As tarefas dela que estão na lixeira são apagadas de vez junto.
+- Ao excluir uma coluna, as tarefas dela que estão na lixeira passam para a coluna padrão, e as
+  regras de transição com a coluna saem junto.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/lists` { #post-lists }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `spaceId` | sim | Space do workspace (veja [`/spaces`](#get-spaces)) |
+| `name` | sim | Até 200 caracteres |
+| `statuses` | não | Colunas na ordem do quadro, até 30, cada uma com `name`, `category`, `color` e `isDefault`. Sem `statuses`: A Fazer (padrão), Em Andamento e Concluído |
+
+=== "Requisição"
+
+    ```bash
+    curl -s -X POST $NEXUS/api/v1/lists \
+      -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+      -d '{
+        "spaceId": "...",
+        "name": "Suporte",
+        "statuses": [
+          { "name": "Triagem", "category": "ToDo", "isDefault": true },
+          { "name": "Atendendo", "category": "InProgress", "color": "#3B82F6" },
+          { "name": "Resolvido", "category": "Done" }
+        ]
+      }'
+    ```
+
+=== "Resposta 201"
+
+    ```json
+    { "id": "...", "spaceId": "...", "name": "Suporte", "sortOrder": 1,
+      "statuses": [ { "id": "...", "name": "Triagem", "category": "ToDo", "isDefault": true, "color": "#5B5CEB", "sortOrder": 0 } ] }
+    ```
+
+Erros de validação vêm por campo: `name`, `spaceId`, `statuses`, `statuses[1].name`, `statuses[1].color`.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/lists/{id}` { #patch-list }
+
+`name` e `sortOrder` (menor aparece primeiro no space). Campo ausente não muda. Respostas `200`, `400`, `403` ou `404`.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/lists/{id}?confirm=true` { #delete-list }
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">204</span> | Excluída |
+| <span class="nx-status nx-status--client">400</span> | Faltou `confirm=true` |
+| <span class="nx-status nx-status--client">403</span> | Chave só de leitura, ou quem gerou a chave não é Owner/Admin |
+| <span class="nx-status nx-status--client">404</span> | Lista não existe neste workspace |
+| <span class="nx-status nx-status--client">409</span> | A lista ainda tem tarefas ativas |
+
+### <span class="nx-verb nx-verb--post">POST</span> `/lists/{id}/statuses` { #post-status }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 100 caracteres |
+| `category` | não | `ToDo` (padrão), `InProgress` ou `Done`. `Done` é o que conta como concluída nos relatórios |
+| `color` | não | `#RRGGBB` |
+| `isDefault` | não | `true` torna esta a coluna padrão (a anterior deixa de ser) |
+| `sortOrder` | não | Posição; sem ela, a coluna entra no fim |
+
+Resposta `201` com a coluna: `{ "id", "name", "category", "isDefault", "color", "sortOrder" }`.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/statuses/{id}` { #patch-status }
+
+Mesmos campos, todos opcionais. `category` só muda em coluna sem tarefas ativas (`409`). Para trocar
+a coluna padrão, mande `isDefault: true` na nova; `isDefault: false` na atual responde `400`.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/statuses/{id}` { #delete-status }
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">204</span> | Excluída |
+| <span class="nx-status nx-status--client">400</span> | É a coluna padrão da lista |
+| <span class="nx-status nx-status--client">404</span> | Coluna não existe neste workspace |
+| <span class="nx-status nx-status--client">409</span> | A coluna ainda tem tarefas ativas |
+
+### <span class="nx-verb nx-verb--get">GET</span> `/lists/{id}/transitions` { #get-transitions }
+
+```json
+[ { "id": "...", "fromStatusId": "...", "fromStatusName": "A Fazer", "toStatusId": "...", "toStatusName": "Em Andamento" } ]
+```
+
+Lista vazia: qualquer mudança de status é permitida. Com regras, só os pares listados; o
+[`PATCH /tasks`](#patch-task) e o quadro respeitam.
+
+### <span class="nx-verb nx-verb--put">PUT</span> `/lists/{id}/transitions` { #put-transitions }
+
+Substitui **todas** as regras da lista. Mande a lista completa; `[]` libera qualquer mudança.
+
+```bash
+curl -s -X PUT $NEXUS/api/v1/lists/$LIST/transitions \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{ "transitions": [ { "fromStatusId": "...", "toStatusId": "..." } ] }'
+```
+
+Os dois status de cada par precisam ser desta lista e diferentes entre si (erro em
+`transitions[n]`). Pares repetidos são ignorados. Até 500 regras por lista.
 
 ## Tarefas
 
@@ -657,7 +775,10 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Descrição | 10.000 caracteres |
 | `externalReference` | 100 caracteres |
 | Nome da chave | 80 caracteres |
-| Nome do space | 200 caracteres |
+| Nome do space e da lista | 200 caracteres |
+| Nome da coluna de status | 100 caracteres |
+| Colunas por lista | 30 |
+| Regras de transição por lista | 500 |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |
