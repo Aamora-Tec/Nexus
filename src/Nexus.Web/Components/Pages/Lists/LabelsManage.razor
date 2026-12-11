@@ -13,6 +13,7 @@
 @inject IAuthorizationService AuthorizationService
 @inject Nexus.Web.Authorization.WorkspaceAccessGuard AccessGuard
 @inject NavigationContextService NavContext
+@inject LabelService LabelsService
 
 <PageTitle>Labels · Nexus</PageTitle>
 
@@ -251,20 +252,12 @@
         isSaving = true;
         errorMessage = null;
 
-        var maxSortOrder = labels!.Count == 0 ? -1 : labels.Max(l => l.SortOrder);
-
-        await using (var db = await DbFactory.CreateDbContextAsync())
+        var outcome = await LabelsService.CreateAsync(workspaceId, ListId, new LabelInput(createModel.Name, createModel.Color, createModel.Description));
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            db.Labels.Add(new Label
-            {
-                Id = Guid.NewGuid(),
-                TaskListId = ListId,
-                Name = createModel.Name.Trim(),
-                Description = string.IsNullOrWhiteSpace(createModel.Description) ? null : createModel.Description.Trim(),
-                Color = createModel.Color,
-                SortOrder = maxSortOrder + 1
-            });
-            await db.SaveChangesAsync();
+            errorMessage = outcome.Status == StructureOutcomeStatus.NotFound ? "Lista não encontrada." : outcome.ErrorText;
+            isSaving = false;
+            return;
         }
 
         createModel.Name = "";
@@ -289,9 +282,7 @@
             return;
         }
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        await db.WorkItemLabels.Where(l => l.LabelId == labelId).ExecuteDeleteAsync();
-        await db.Labels.Where(l => l.Id == labelId).ExecuteDeleteAsync();
+        await LabelsService.DeleteAsync(workspaceId, labelId);
         await LoadLabelsAsync();
     }
 

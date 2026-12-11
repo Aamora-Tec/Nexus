@@ -32,6 +32,12 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/statuses/{id}`](#delete-status) | Exclui uma coluna de status |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/lists/{id}/transitions`](#get-transitions) | Regras de transição da lista |
 | <span class="nx-verb nx-verb--put">PUT</span> | [`/lists/{id}/transitions`](#put-transitions) | Troca as regras de transição (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/lists/{id}/labels`](#get-labels) | Etiquetas de uma lista |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/lists/{id}/labels`](#post-labels) | Cria uma etiqueta (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/labels/{id}`](#patch-label) | Edita uma etiqueta (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/labels/{id}?confirm=true`](#delete-label) | Exclui uma etiqueta (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/labels`](#get-task-labels) | Etiquetas de uma tarefa |
+| <span class="nx-verb nx-verb--put">PUT</span> | [`/tasks/{idOrCode}/labels`](#put-task-labels) | Troca as etiquetas de uma tarefa |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -282,6 +288,53 @@ curl -s -X PUT $NEXUS/api/v1/lists/$LIST/transitions \
 
 Os dois status de cada par precisam ser desta lista e diferentes entre si (erro em
 `transitions[n]`). Pares repetidos são ignorados. Até 500 regras por lista.
+
+## Etiquetas
+
+No Nexus a etiqueta é **da lista**: só vale para as tarefas dela. Criar, editar e excluir é de
+Owner ou Admin, como na tela de etiquetas; aplicar numa tarefa vale para qualquer chave de
+leitura e escrita, como no painel da tarefa.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/lists/{id}/labels` { #get-labels }
+
+```json
+[ { "id": "...", "listId": "...", "name": "Bug", "description": "Defeito em produção", "color": "#EB5A46", "sortOrder": 0 } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/lists/{id}/labels` { #post-labels }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 50 caracteres |
+| `color` | sim | `#RRGGBB` |
+| `description` | não | Até 200 caracteres |
+| `sortOrder` | não | Posição; sem ela, entra no fim |
+
+Até 100 etiquetas por lista. Resposta `201` com a etiqueta.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/labels/{id}` { #patch-label }
+
+Mesmos campos, todos opcionais; `description: ""` limpa.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/labels/{id}?confirm=true` { #delete-label }
+
+A etiqueta sai de todas as tarefas que a usam. Sem `confirm=true`, `400`.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/tasks/{idOrCode}/labels` { #get-task-labels }
+
+As etiquetas da tarefa, no mesmo formato de [`/lists/{id}/labels`](#get-labels).
+
+### <span class="nx-verb nx-verb--put">PUT</span> `/tasks/{idOrCode}/labels` { #put-task-labels }
+
+Substitui **todas** as etiquetas da tarefa. `[]` tira todas. Todas precisam ser da lista da tarefa
+(senão `400` em `labelIds`); até 20 por tarefa. A tarefa ganha `updatedAtUtc` novo, então uma
+sincronização com `updatedSince` percebe a mudança.
+
+```bash
+curl -s -X PUT $NEXUS/api/v1/tasks/TASK-12/labels \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{ "labelIds": ["...", "..."] }'
+```
 
 ## Tarefas
 
@@ -779,6 +832,8 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Nome da coluna de status | 100 caracteres |
 | Colunas por lista | 30 |
 | Regras de transição por lista | 500 |
+| Etiquetas por lista / por tarefa | 100 / 20 |
+| Nome da etiqueta | 50 caracteres |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |

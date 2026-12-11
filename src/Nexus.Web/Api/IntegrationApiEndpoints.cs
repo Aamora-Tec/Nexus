@@ -78,6 +78,7 @@ public static class IntegrationApiEndpoints
         api.MapTrash();
         api.MapSpaces();
         api.MapListManagement();
+        api.MapLabels();
 
         return app;
     }

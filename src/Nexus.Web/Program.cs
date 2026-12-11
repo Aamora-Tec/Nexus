@@ -84,6 +84,7 @@ builder.Services.AddScoped<CommentService>();
 builder.Services.AddScoped<TrashService>();
 builder.Services.AddScoped<SpaceService>();
 builder.Services.AddScoped<ListService>();
+builder.Services.AddScoped<LabelService>();
 builder.Services.AddScoped<Nexus.Web.Api.IntegrationAdminGuard>();
 // Horas e contratos (#77, #78).
 builder.Services.AddScoped<Nexus.Web.Services.TimeTracking.ContractService>();
