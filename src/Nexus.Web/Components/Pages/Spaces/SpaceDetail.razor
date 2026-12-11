@@ -6,13 +6,14 @@
 @using Nexus.Web.Services
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.EntityFrameworkCore
-@using System.Data.Common
+@using System.Security.Claims
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject NavigationManager NavigationManager
 @inject IAuthorizationService AuthorizationService
 @inject NavigationContextService NavContext
 @inject WorkspaceAccessGuard AccessGuard
 @inject ToastService Toasts
+@inject SpaceService Spaces
 
 <PageTitle>@(space?.Name ?? "Space") · Nexus</PageTitle>
 
@@ -347,8 +348,7 @@
         }
 
         var newName = renameModel.Name.Trim();
-        await using var db = await DbFactory.CreateDbContextAsync();
-        await db.Spaces.Where(s => s.Id == SpaceId).ExecuteUpdateAsync(s => s.SetProperty(x => x.Name, newName));
+        await Spaces.UpdateAsync(WorkspaceId, SpaceId, newName, sortOrder: null);
         space!.Name = newName;
         isRenaming = false;
         Toasts.Show("Nome do space atualizado");
@@ -358,11 +358,18 @@
     private async Task HandleDelete()
     {
         menuOpen = false;
-        var listCount = taskLists?.Count ?? 0;
-        var consequence = listCount == 0 && taskTotal == 0
-            ? "O space está vazio."
-            : $"{listCount} {(listCount == 1 ? "lista" : "listas")} e {taskTotal} {(taskTotal == 1 ? "tarefa" : "tarefas")} — com comentários, anexos e sprints — serão excluídas junto.";
+        var (active, trashed) = await Spaces.CountTasksAsync(SpaceId);
 
+        // Só space vazio (#200): nenhuma tarefa ativa some sem passar pela lixeira.
+        if (active > 0)
+        {
+            errorMessage = $"O space ainda tem {active} {(active == 1 ? "tarefa ativa" : "tarefas ativas")}. Exclua ou mova as tarefas antes de excluir o space.";
+            return;
+        }
+
+        var consequence = trashed == 0
+            ? "O space não tem tarefas; as listas dele são excluídas junto."
+            : $"As listas dele e {trashed} {(trashed == 1 ? "tarefa que está" : "tarefas que estão")} na lixeira serão apagadas de vez.";
         if (confirm is null || !await confirm.AskAsync(ConfirmRequest.Delete("space", space?.Name, consequence)))
         {
             return;
@@ -373,33 +380,21 @@
             return;
         }
 
-        try
+        var authState = await AuthStateTask!;
+        var outcome = await Spaces.DeleteAsync(WorkspaceId, SpaceId, new SpaceActor(authState.User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier)));
+        switch (outcome.Status)
         {
-            // ExecuteDeleteAsync issues a direct SQL DELETE and lets the database resolve the
-            // cascade (Space -> TaskList -> WorkItems/Statuses) as a single set-based operation —
-            // deliberately not Remove()+SaveChanges(), which asks EF's client-side change tracker
-            // to walk the cascade in-memory and throws if other entities from this same chain are
-            // tracked elsewhere. Now moot in practice since IDbContextFactory gives every operation
-            // its own short-lived context, but ExecuteDeleteAsync remains the more direct approach.
-            await using var db = await DbFactory.CreateDbContextAsync();
-            // StatusTransition's FKs to TaskStatusDefinition are both Restrict (see
-            // StatusTransitionConfiguration) — the Space -> TaskList -> TaskStatusDefinition
-            // cascade below would fail on any list with configured transitions unless those
-            // rows are removed first.
-            await db.StatusTransitions
-                .Where(t => t.FromStatus.TaskList.SpaceId == SpaceId)
-                .ExecuteDeleteAsync();
-            await db.Spaces.Where(s => s.Id == SpaceId).ExecuteDeleteAsync();
-            Toasts.Show($"Space \"{space?.Name}\" excluído");
-            NavContext.Refresh();
-            NavigationManager.NavigateTo($"/workspaces/{WorkspaceId}");
-        }
-        catch (DbException)
-        {
-            // ExecuteDeleteAsync issues raw SQL directly (bypassing SaveChanges), so a Restrict
-            // FK violation surfaces as the provider's own exception (SqlException on SQL Server),
-            // not a DbUpdateException — DbException is the provider-agnostic base type for that.
-            errorMessage = "Não foi possível excluir o space.";
+            case SpaceOutcomeStatus.Ok:
+                Toasts.Show($"Space \"{space?.Name}\" excluído");
+                NavContext.Refresh();
+                NavigationManager.NavigateTo($"/workspaces/{WorkspaceId}");
+                break;
+            case SpaceOutcomeStatus.HasActiveTasks:
+                errorMessage = $"Alguém criou tarefas neste space enquanto você confirmava. Ele ainda tem {outcome.ActiveTasks} {(outcome.ActiveTasks == 1 ? "tarefa ativa" : "tarefas ativas")}.";
+                break;
+            default:
+                errorMessage = "Não foi possível excluir o space.";
+                break;
         }
     }
 

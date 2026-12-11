@@ -76,6 +76,7 @@ public static class IntegrationApiEndpoints
         api.MapTimeEntries();
         api.MapComments();
         api.MapTrash();
+        api.MapSpaces();
 
         return app;
     }
