@@ -1,10 +1,10 @@
 # Registro de Operações de Tratamento (ROT) — Nexus
 
-> Última atualização: 27/08/2026. Mantido junto ao código para ficar sob controle de
+> Última atualização: 11/12/2026. Mantido junto ao código para ficar sob controle de
 > versão e ser atualizado sempre que uma entidade que armazena dado pessoal for
 > adicionada/alterada — ver `src/Nexus.Domain/Entities`.
 
-Controlador: Pedro Gentil Roodes Rodrigues, CPF 054.***.***-36, pessoa física
+Controlador e encarregado (DPO): Aamora, contato@aamora.com.br
 (ver `src/Nexus.Web/Components/Account/Pages/PrivacyPolicy.razor`).
 
 ## 1. Cadastro e autenticação de usuário
@@ -138,7 +138,7 @@ Controlador: Pedro Gentil Roodes Rodrigues, CPF 054.***.***-36, pessoa física
 
 - Confirmar com o provedor de hospedagem se há criptografia de disco/TDE no SQL Server.
 - Revisar `TrustServerCertificate=True` na connection string à luz da topologia real de rede.
+- Obter revisão jurídica da Política de Privacidade e dos Termos de Uso (aviso de rascunho removido em 11/12/2026, #220).
+- Incluir CNPJ e razão social da Aamora na Política de Privacidade e nos Termos.
 - Definir processo para pedidos de titulares terceiros mencionados em conteúdo de texto livre.
-- Finalizar e obter revisão jurídica da Política de Privacidade antes de remover o aviso de rascunho.
 - Avaliar mover os dumps (seção 8) para bucket próprio, evitando o GitHub como operador de cópia integral.
-- Refletir na Política de Privacidade a sobrevida de até 30 dias do dado em backup após pedido de exclusão.

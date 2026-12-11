@@ -79,7 +79,6 @@ momento do incidente, pois o processo pode mudar.
 
 ## 6. Responsável
 
-Enquanto o Nexus for operado por pessoa física, Pedro Gentil Roodes Rodrigues acumula o
-papel de controlador e de encarregado (art. 41) para efeitos deste plano — é quem recebe,
-avalia e comunica o incidente. Contato: pedro.desenv@outlook.com (mesmo e-mail da
-Política de Privacidade).
+A Aamora, que opera o Nexus, acumula o papel de controladora e de encarregada (art. 41)
+para efeitos deste plano — é quem recebe, avalia e comunica o incidente. Contato:
+contato@aamora.com.br (mesmo e-mail da Política de Privacidade).
