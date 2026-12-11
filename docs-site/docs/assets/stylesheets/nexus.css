@@ -571,7 +571,8 @@ html { scrollbar-color: var(--nx-border-strong) transparent; accent-color: var(-
 
 .nx-verb--get   { --nx-verb-text: var(--nx-info-text);    --nx-verb-soft: var(--nx-info-soft);    --nx-verb-border: var(--nx-info-border); }
 .nx-verb--post  { --nx-verb-text: var(--nx-success-text); --nx-verb-soft: var(--nx-success-soft); --nx-verb-border: var(--nx-success-border); }
-.nx-verb--patch { --nx-verb-text: var(--nx-warning-text); --nx-verb-soft: var(--nx-warning-soft); --nx-verb-border: var(--nx-warning-border); }
+.nx-verb--patch,
+.nx-verb--put   { --nx-verb-text: var(--nx-warning-text); --nx-verb-soft: var(--nx-warning-soft); --nx-verb-border: var(--nx-warning-border); }
 .nx-verb--delete { --nx-verb-text: var(--nx-danger-text); --nx-verb-soft: var(--nx-danger-soft); --nx-verb-border: var(--nx-danger-border); }
 
 /* Rota como título (### GET `/tasks`): selo + caminho em mono, sem a caixa do código inline. */

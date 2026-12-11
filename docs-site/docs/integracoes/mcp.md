@@ -34,6 +34,14 @@ disparam normalmente.
 | `create_space` | Cria um space (Owner/Admin) | sim |
 | `update_space` | Renomeia ou reordena um space (Owner/Admin) | sim |
 | `delete_space` | Exclui um space sem tarefas ativas; exige `confirm: true` (Owner/Admin) | sim |
+| `create_list` | Cria uma lista, com as colunas que você quiser (Owner/Admin) | sim |
+| `update_list` | Renomeia ou reordena uma lista (Owner/Admin) | sim |
+| `delete_list` | Exclui uma lista sem tarefas ativas; exige `confirm: true` (Owner/Admin) | sim |
+| `create_status` | Cria uma coluna de status | sim |
+| `update_status` | Edita nome, cor, categoria, ordem ou coluna padrão | sim |
+| `delete_status` | Exclui uma coluna sem tarefas ativas | sim |
+| `list_transitions` | Regras de transição de uma lista | não |
+| `set_transitions` | Troca todas as regras de transição (Owner/Admin) | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |

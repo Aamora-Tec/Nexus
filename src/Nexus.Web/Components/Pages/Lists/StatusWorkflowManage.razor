@@ -12,6 +12,7 @@
 @inject IAuthorizationService AuthorizationService
 @inject Nexus.Web.Authorization.WorkspaceAccessGuard AccessGuard
 @inject NavigationContextService NavContext
+@inject ListService Lists
 
 <PageTitle>Status e fluxo · Nexus</PageTitle>
 
@@ -316,32 +317,12 @@
         isSaving = true;
         errorMessage = null;
 
-        if (createModel.FromStatusId == createModel.ToStatusId)
+        var outcome = await Lists.AddTransitionAsync(workspaceId, ListId, new TransitionInput(createModel.FromStatusId, createModel.ToStatusId));
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            errorMessage = "Escolha dois status diferentes.";
+            errorMessage = outcome.ErrorText;
             isSaving = false;
             return;
-        }
-
-        await using (var db = await DbFactory.CreateDbContextAsync())
-        {
-            var alreadyExists = await db.StatusTransitions.AnyAsync(t =>
-                t.FromStatusId == createModel.FromStatusId && t.ToStatusId == createModel.ToStatusId);
-
-            if (alreadyExists)
-            {
-                errorMessage = "Essa transição já existe.";
-                isSaving = false;
-                return;
-            }
-
-            db.StatusTransitions.Add(new StatusTransition
-            {
-                Id = Guid.NewGuid(),
-                FromStatusId = createModel.FromStatusId,
-                ToStatusId = createModel.ToStatusId
-            });
-            await db.SaveChangesAsync();
         }
 
         isSaving = false;
@@ -384,31 +365,12 @@
         isSavingStatus = true;
         statusErrorMessage = null;
 
-        if (string.IsNullOrWhiteSpace(createStatusModel.Name))
+        var outcome = await Lists.CreateStatusAsync(workspaceId, ListId, new StatusInput(createStatusModel.Name, StatusCategory.ToDo, createStatusModel.Color));
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            statusErrorMessage = "Informe um nome.";
+            statusErrorMessage = outcome.Status == StructureOutcomeStatus.NotFound ? "Lista não encontrada." : outcome.ErrorText;
             isSavingStatus = false;
             return;
-        }
-
-        await using (var db = await DbFactory.CreateDbContextAsync())
-        {
-            var maxSortOrder = await db.TaskStatusDefinitions
-                .Where(s => s.TaskListId == ListId)
-                .Select(s => (int?)s.SortOrder)
-                .MaxAsync() ?? -1;
-
-            db.TaskStatusDefinitions.Add(new TaskStatusDefinition
-            {
-                Id = Guid.NewGuid(),
-                TaskListId = ListId,
-                Name = createStatusModel.Name.Trim(),
-                Color = createStatusModel.Color,
-                Category = StatusCategory.ToDo,
-                SortOrder = maxSortOrder + 1,
-                IsDefault = false
-            });
-            await db.SaveChangesAsync();
         }
 
         createStatusModel.Name = "";
@@ -455,12 +417,7 @@
             return;
         }
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        await db.TaskStatusDefinitions.Where(s => s.TaskListId == ListId)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDefault, false));
-        await db.TaskStatusDefinitions.Where(s => s.Id == status.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsDefault, true));
-
+        await Lists.UpdateStatusAsync(workspaceId, status.Id, new StatusInput(null, IsDefault: true));
         await LoadStatusesAsync();
     }
 
@@ -472,11 +429,15 @@
         }
 
         var newCategory = isDone ? StatusCategory.Done : StatusCategory.ToDo;
-        await using var db = await DbFactory.CreateDbContextAsync();
-        await db.TaskStatusDefinitions.Where(s => s.Id == status.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Category, newCategory));
+        deleteStatusErrorMessage = null;
+        var outcome = await Lists.UpdateStatusAsync(workspaceId, status.Id, new StatusInput(null, newCategory));
+        if (outcome.Status == StructureOutcomeStatus.HasActiveTasks)
+        {
+            // Mudar a categoria de uma coluna com tarefas mudaria, sem aviso, se elas contam como concluídas.
+            deleteStatusErrorMessage = $"\"{status.Name}\" tem {outcome.ActiveTasks} {(outcome.ActiveTasks == 1 ? "tarefa" : "tarefas")}. Mova-as para outra coluna antes de mudar se ela conta como concluída.";
+        }
 
-        status.Category = newCategory;
+        await LoadStatusesAsync();
     }
 
     private async Task HandleDeleteStatus(TaskStatusDefinition status)
@@ -504,22 +465,12 @@
             return;
         }
 
-        // StatusTransition.FromStatusId/ToStatusId are both Restrict (see
-        // StatusTransitionConfiguration) — clear any transitions referencing this status
-        // first, or the delete below fails.
-        await db.StatusTransitions
-            .Where(t => t.FromStatusId == status.Id || t.ToStatusId == status.Id)
-            .ExecuteDeleteAsync();
-
-        try
+        var outcome = await Lists.DeleteStatusAsync(workspaceId, status.Id);
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            await db.TaskStatusDefinitions.Where(s => s.Id == status.Id).ExecuteDeleteAsync();
-        }
-        catch (DbException)
-        {
-            // ExecuteDeleteAsync bypasses SaveChanges, so a Restrict FK violation (a WorkItem
-            // still using this status) surfaces as the provider's own exception, not DbUpdateException.
-            deleteStatusErrorMessage = "Mova as tarefas desse status para outro antes de excluí-lo.";
+            deleteStatusErrorMessage = outcome.Status == StructureOutcomeStatus.HasActiveTasks
+                ? $"Ainda há tarefas em \"{status.Name}\". Mova-as para outro status antes de excluí-lo."
+                : outcome.ErrorText;
             return;
         }
 

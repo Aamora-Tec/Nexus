@@ -12,6 +12,7 @@
 @inject ListViewLoader ListLoader
 @inject NavigationContextService NavContext
 @inject ToastService Toasts
+@inject ListService Lists
 
 <PageTitle>@(taskList?.Name ?? "Board")</PageTitle>
 
@@ -253,24 +254,11 @@
             return;
         }
 
-        await using (var db = await DbFactory.CreateDbContextAsync())
+        var outcome = await Lists.CreateStatusAsync(workspaceId, ListId, new StatusInput(newColumnName, StatusCategory.ToDo, newColumnColor));
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            var maxSortOrder = await db.TaskStatusDefinitions
-                .Where(s => s.TaskListId == ListId)
-                .Select(s => (int?)s.SortOrder)
-                .MaxAsync() ?? -1;
-
-            db.TaskStatusDefinitions.Add(new TaskStatusDefinition
-            {
-                Id = Guid.NewGuid(),
-                TaskListId = ListId,
-                Name = newColumnName.Trim(),
-                Color = newColumnColor,
-                Category = StatusCategory.ToDo,
-                SortOrder = maxSortOrder + 1,
-                IsDefault = false
-            });
-            await db.SaveChangesAsync();
+            columnErrorMessage = outcome.ErrorText;
+            return;
         }
 
         ToggleAddColumnForm();
@@ -306,20 +294,12 @@
             return;
         }
 
-        // StatusTransition's FKs to TaskStatusDefinition are Restrict — clear any transitions
-        // referencing this column first, or the delete below fails.
-        await db.StatusTransitions
-            .Where(t => t.FromStatusId == statusId || t.ToStatusId == statusId)
-            .ExecuteDeleteAsync();
-
-        try
+        var outcome = await Lists.DeleteStatusAsync(workspaceId, statusId);
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            await db.TaskStatusDefinitions.Where(s => s.Id == statusId).ExecuteDeleteAsync();
-        }
-        catch (System.Data.Common.DbException)
-        {
-            // Restrict FK violation — a task still uses this column.
-            errorMessage = "Mova as tarefas dessa coluna para outra antes de excluí-la.";
+            errorMessage = outcome.Status == StructureOutcomeStatus.HasActiveTasks
+                ? "Mova as tarefas dessa coluna para outra antes de excluí-la."
+                : outcome.ErrorText;
             return;
         }
 

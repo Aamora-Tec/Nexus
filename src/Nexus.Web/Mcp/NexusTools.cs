@@ -22,6 +22,7 @@ public sealed class NexusTools(
     CommentService comments,
     TrashService trash,
     SpaceService spaces,
+    ListService lists,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -245,6 +246,144 @@ public sealed class NexusTools(
                 : $"Space \"{outcome.Space!.Name}\" excluído.",
             SpaceOutcomeStatus.HasActiveTasks => throw new McpException($"O space ainda tem {outcome.ActiveTasks} tarefa(s) ativa(s). Exclua (delete_task) ou mova as tarefas antes."),
             _ => throw new McpException("Space não encontrado neste workspace."),
+        };
+    }
+
+    [McpServerTool(Name = "create_list"), Description("Cria uma lista num space. Só Owner/Admin. Sem statuses, nasce com A Fazer (padrão), Em Andamento e Concluído.")]
+    public async Task<ListDetailResponse> CreateList(
+        ClaimsPrincipal user,
+        [Description("Id do space (veja list_lists).")] Guid spaceId,
+        [Description("Nome da lista, até 200 caracteres.")] string name,
+        [Description("Colunas, na ordem: name, category (ToDo, InProgress, Done), color (#RRGGBB) e isDefault. Omita para as três de sempre.")] IReadOnlyList<StatusRequest>? statuses = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await lists.CreateListAsync(workspaceId, spaceId, name, statuses?.Select(s => s.ToInput()).ToList(), ct);
+        return outcome.Status == StructureOutcomeStatus.Ok ? ListEndpoints.ToResponse(outcome.Value!) : throw new McpException(outcome.ErrorText);
+    }
+
+    [McpServerTool(Name = "update_list"), Description("Renomeia ou reordena uma lista. Só Owner/Admin. Só o que for informado muda.")]
+    public async Task<ListDetailResponse> UpdateList(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("Nova posição no space; menor aparece primeiro.")] int? sortOrder = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await lists.UpdateListAsync(workspaceId, listId, name, sortOrder, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => ListEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Lista não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "delete_list"), Description("Exclui uma lista sem tarefas ativas. Só Owner/Admin e com confirm=true. As tarefas dela que estão na lixeira são apagadas de vez junto. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteList(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await lists.DeleteListAsync(workspaceId, listId, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Lista \"{outcome.Value!.Name}\" excluída.",
+            StructureOutcomeStatus.HasActiveTasks => throw new McpException($"A lista ainda tem {outcome.ActiveTasks} tarefa(s) ativa(s). Exclua (delete_task) ou mova as tarefas antes."),
+            _ => throw new McpException("Lista não encontrada neste workspace."),
+        };
+    }
+
+    [McpServerTool(Name = "create_status"), Description("Cria uma coluna de status numa lista. Exige chave de leitura e escrita.")]
+    public async Task<StatusDetailResponse> CreateStatus(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Nome da coluna, até 100 caracteres.")] string name,
+        [Description("ToDo, InProgress ou Done. Padrão: ToDo.")] StatusCategory? category = null,
+        [Description("Cor #RRGGBB.")] string? color = null,
+        [Description("true para virar a coluna padrão da lista.")] bool? isDefault = null,
+        [Description("Posição; omita para o fim.")] int? sortOrder = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await lists.CreateStatusAsync(WorkspaceOf(user), listId, new StatusInput(name, category, color, isDefault, sortOrder), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => ListEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Lista não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "update_status"), Description("Edita uma coluna de status. Exige chave de leitura e escrita. Só o que for informado muda. A categoria só muda em coluna sem tarefas ativas. Para trocar a coluna padrão, passe isDefault=true na nova.")]
+    public async Task<StatusDetailResponse> UpdateStatus(
+        ClaimsPrincipal user,
+        [Description("Id da coluna (veja list_lists).")] Guid statusId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("ToDo, InProgress ou Done.")] StatusCategory? category = null,
+        [Description("Cor #RRGGBB.")] string? color = null,
+        [Description("true para virar a coluna padrão.")] bool? isDefault = null,
+        [Description("Nova posição.")] int? sortOrder = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await lists.UpdateStatusAsync(WorkspaceOf(user), statusId, new StatusInput(name, category, color, isDefault, sortOrder), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => ListEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Coluna não encontrada neste workspace."),
+            StructureOutcomeStatus.HasActiveTasks => throw new McpException($"A coluna tem {outcome.ActiveTasks} tarefa(s) ativa(s): mova-as antes de mudar a categoria."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "delete_status"), Description("Exclui uma coluna de status sem tarefas ativas. Exige chave de leitura e escrita. A coluna padrão não pode ser excluída; as regras de transição com ela saem junto.")]
+    public async Task<string> DeleteStatus(
+        ClaimsPrincipal user,
+        [Description("Id da coluna.")] Guid statusId,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await lists.DeleteStatusAsync(WorkspaceOf(user), statusId, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Coluna \"{outcome.Value!.Name}\" excluída.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Coluna não encontrada neste workspace."),
+            StructureOutcomeStatus.HasActiveTasks => throw new McpException($"A coluna tem {outcome.ActiveTasks} tarefa(s) ativa(s): mova-as antes de excluí-la."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_transitions"), Description("Regras de transição de status de uma lista. Vazio: qualquer mudança é permitida; com regras, só os pares listados.")]
+    public async Task<IReadOnlyList<TransitionResponse>> ListTransitions(ClaimsPrincipal user, [Description("Id da lista.")] Guid listId, CancellationToken ct = default)
+    {
+        var transitions = await lists.ListTransitionsAsync(WorkspaceOf(user), listId, ct)
+            ?? throw new McpException("Lista não encontrada neste workspace.");
+        return ListEndpoints.ToResponse(transitions);
+    }
+
+    [McpServerTool(Name = "set_transitions"), Description("Troca todas as regras de transição da lista pelas informadas. Só Owner/Admin. Lista vazia libera qualquer mudança de status.")]
+    public async Task<IReadOnlyList<TransitionResponse>> SetTransitions(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Pares permitidos: fromStatusId e toStatusId, ambos da lista.")] IReadOnlyList<TransitionInput> transitions,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await lists.SetTransitionsAsync(workspaceId, listId, transitions, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => ListEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Lista não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
         };
     }
 

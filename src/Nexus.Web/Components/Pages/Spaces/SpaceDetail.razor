@@ -14,6 +14,7 @@
 @inject WorkspaceAccessGuard AccessGuard
 @inject ToastService Toasts
 @inject SpaceService Spaces
+@inject ListService Lists
 
 <PageTitle>@(space?.Name ?? "Space") · Nexus</PageTitle>
 
@@ -305,26 +306,15 @@
 
         isSavingList = true;
 
-        var maxSortOrder = taskLists!.Count == 0 ? -1 : taskLists.Max(l => l.SortOrder);
-
-        var taskList = new TaskList
+        var outcome = await Lists.CreateListAsync(WorkspaceId, SpaceId, createListModel.Name, statuses: null);
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            Id = Guid.NewGuid(),
-            SpaceId = SpaceId,
-            Name = createListModel.Name.Trim(),
-            SortOrder = maxSortOrder + 1
-        };
-
-        taskList.Statuses.Add(new TaskStatusDefinition { Id = Guid.NewGuid(), TaskListId = taskList.Id, Name = "A Fazer", SortOrder = 0, Category = StatusCategory.ToDo, IsDefault = true });
-        taskList.Statuses.Add(new TaskStatusDefinition { Id = Guid.NewGuid(), TaskListId = taskList.Id, Name = "Em Andamento", SortOrder = 1, Category = StatusCategory.InProgress });
-        taskList.Statuses.Add(new TaskStatusDefinition { Id = Guid.NewGuid(), TaskListId = taskList.Id, Name = "Concluído", SortOrder = 2, Category = StatusCategory.Done });
-
-        await using (var db = await DbFactory.CreateDbContextAsync())
-        {
-            db.TaskLists.Add(taskList);
-            await db.SaveChangesAsync();
+            errorMessage = outcome.ErrorText;
+            isSavingList = false;
+            return;
         }
 
+        var taskList = outcome.Value!;
         showCreateListForm = false;
         isSavingList = false;
         Toasts.Show($"Lista \"{taskList.Name}\" criada");
