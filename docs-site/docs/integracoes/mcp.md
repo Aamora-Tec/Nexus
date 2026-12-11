@@ -31,6 +31,9 @@ disparam normalmente.
 | `get_task` | Uma tarefa pelo id ou pelo código (`TASK-12`) | não |
 | `create_task` | Cria uma tarefa; `externalReference` evita duplicar | sim |
 | `update_task` | Atualiza campos; mudança de status respeita o fluxo da lista | sim |
+| `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
+| `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
+| `restore_task` | Tira uma tarefa da lixeira | sim |
 | `list_checkins` | Check-ins semanais, do mais recente para o mais antigo | não |
 | `draft_checkin` | Rascunho do check-in da semana a partir do quadro | não |
 | `post_checkin` | Registra ou atualiza o check-in da semana | sim |

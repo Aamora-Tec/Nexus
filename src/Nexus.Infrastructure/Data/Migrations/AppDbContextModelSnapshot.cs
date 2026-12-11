@@ -330,6 +330,9 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.Property<int>("Action")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ActorApiKeyId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ActorUserId")
                         .HasColumnType("text");
 
@@ -1340,6 +1343,17 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.Property<string>("CreatedByUserId")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
                     b.Property<string>("Description")
                         .HasMaxLength(10000)
                         .HasColumnType("character varying(10000)");
@@ -1397,6 +1411,9 @@ namespace Nexus.Infrastructure.Data.Migrations
                     b.HasIndex("AssigneeId");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DeletedAtUtc")
+                        .HasFilter("\"DeletedAtUtc\" IS NOT NULL");
 
                     b.HasIndex("DueDateUtc")
                         .HasFilter("\"DueDateUtc\" IS NOT NULL");

@@ -81,6 +81,7 @@ builder.Services.AddScoped<WorkItemService>();
 builder.Services.AddScoped<CalendarFeedService>();
 builder.Services.AddScoped<CheckinService>();
 builder.Services.AddScoped<CommentService>();
+builder.Services.AddScoped<TrashService>();
 // Horas e contratos (#77, #78).
 builder.Services.AddScoped<Nexus.Web.Services.TimeTracking.ContractService>();
 builder.Services.AddScoped<Nexus.Web.Services.TimeTracking.TimeTrackingService>();

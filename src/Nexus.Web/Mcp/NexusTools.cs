@@ -20,6 +20,7 @@ public sealed class NexusTools(
     WorkItemService tasks,
     CheckinService checkins,
     CommentService comments,
+    TrashService trash,
     IConfiguration configuration)
 {
     private string? BaseUrl => configuration["PUBLIC_BASE_URL"];
@@ -147,6 +148,47 @@ public sealed class NexusTools(
             WorkItemOutcomeStatus.Conflict when outcome.Item is not null => throw new McpException($"Já existe outra tarefa com essa externalReference: {outcome.Item.Code}."),
             _ => throw new McpException(Errors(outcome)),
         };
+    }
+
+    [McpServerTool(Name = "delete_task"), Description("Exclui uma tarefa (id ou código TASK-12): ela vai para a lixeira e pode ser restaurada por 30 dias. Exige chave de leitura e escrita e confirm=true. Antes de excluir, mostre a tarefa à pessoa e peça confirmação.")]
+    public async Task<string> DeleteTask(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar a exclusão.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var workspaceId = WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await trash.DeleteAsync(workspaceId, idOrCode, TrashEndpoints.Actor(user, "Assistente via"), ct);
+        return outcome.Status == TrashOutcomeStatus.NotFound
+            ? throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace.")
+            : $"{outcome.Item!.Code} foi para a lixeira. Dá para restaurar com restore_task por {TrashEndpoints.RetentionDays(configuration)} dias.";
+    }
+
+    [McpServerTool(Name = "list_trash"), Description("Lista as tarefas na lixeira do workspace, da excluída mais recentemente para a mais antiga, com quem excluiu e quando serão apagadas de vez.")]
+    public async Task<IReadOnlyList<TrashedTaskResponse>> ListTrash(ClaimsPrincipal user, CancellationToken ct)
+    {
+        var items = await trash.ListAsync(WorkspaceOf(user), ct);
+        var retention = TrashEndpoints.RetentionDays(configuration);
+        return items.Select(i => TrashEndpoints.ToResponse(i, BaseUrl, retention)).ToList();
+    }
+
+    [McpServerTool(Name = "restore_task"), Description("Restaura uma tarefa da lixeira (id ou código TASK-12). Exige chave de leitura e escrita.")]
+    public async Task<TaskResponse> RestoreTask(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await trash.RestoreAsync(WorkspaceOf(user), idOrCode, TrashEndpoints.Actor(user, "Assistente via"), ct);
+        return outcome.Status == TrashOutcomeStatus.NotFound
+            ? throw new McpException($"Nenhuma tarefa \"{idOrCode}\" na lixeira deste workspace.")
+            : ApiMapping.ToResponse(outcome.Item!, BaseUrl);
     }
 
     [McpServerTool(Name = "list_checkins"), Description("Lista os check-ins semanais do workspace, do mais recente para o mais antigo: percepção (OnTrack, Frozen, OffTrack, AtRisk) e os quatro textos.")]

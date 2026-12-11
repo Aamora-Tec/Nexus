@@ -24,6 +24,9 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
 | <span class="nx-verb nx-verb--patch">PATCH</span> | [`/tasks/{idOrCode}`](#patch-task) | Atualiza parte de uma tarefa |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/tasks/{idOrCode}?confirm=true`](#delete-task) | Exclui uma tarefa (vai para a lixeira) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/trash`](#get-trash) | Tarefas na lixeira |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/restore`](#post-restore) | Restaura uma tarefa da lixeira |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/time-entries`](#get-time-entries) | Lista lançamentos de horas |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/time-entries`](#post-time-entries) | Registra horas de um membro |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/checkins`](#get-checkins) | Lista os check-ins semanais |
@@ -33,7 +36,7 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--patch">PATCH</span> | [`/comments/{id}`](#patch-comment) | Edita um comentário |
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/comments/{id}`](#delete-comment) | Exclui um comentário |
 
-As rotas `POST`, `PATCH` e `DELETE` exigem uma chave de **leitura e escrita**. Com uma chave só de leitura,
+As rotas `POST`, `PATCH` e `DELETE` (inclusive `restore`) exigem uma chave de **leitura e escrita**. Com uma chave só de leitura,
 respondem `403`.
 
 ## Workspace, listas e membros
@@ -238,6 +241,51 @@ Atualização parcial. Mande só o que muda.
 | <span class="nx-status nx-status--ok">200</span> | A tarefa atualizada |
 | <span class="nx-status nx-status--client">400</span> | Erro de validação, inclusive transição de status proibida (campo `statusId`) |
 | <span class="nx-status nx-status--client">404</span> | Tarefa não existe neste workspace |
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/tasks/{idOrCode}?confirm=true` { #delete-task }
+
+Manda a tarefa para a lixeira do workspace. Ela some das telas e da API, e qualquer membro pode
+restaurá-la por 30 dias (na tela, aba Lixeira do workspace, ou com [`restore`](#post-restore)).
+Depois disso é apagada de vez, com comentários e anexos; as horas lançadas nela ficam, como avulsas.
+
+`confirm=true` na query string é obrigatório, para um script com o id errado não excluir nada por
+acidente. A exclusão fica no log de auditoria com a chave como autora e dispara `task.deleted`.
+
+```bash
+curl -s -X DELETE "$NEXUS/api/v1/tasks/TASK-12?confirm=true" -H "Authorization: Bearer $KEY"
+```
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">204</span> | Foi para a lixeira |
+| <span class="nx-status nx-status--client">400</span> | Faltou `confirm=true` |
+| <span class="nx-status nx-status--client">404</span> | Tarefa não existe neste workspace (ou já está na lixeira) |
+
+### <span class="nx-verb nx-verb--get">GET</span> `/trash` { #get-trash }
+
+As tarefas na lixeira, da excluída mais recentemente para a mais antiga.
+
+=== "Resposta 200"
+
+    ```json
+    [ { "task": { "id": "...", "code": "TASK-12", "title": "Separar pedido 1001", "...": "..." },
+        "deletedAtUtc": "2026-12-10T13:00:00Z",
+        "deletedBy": "Integração \"ERP\"",
+        "purgeAfterUtc": "2027-01-09T13:00:00Z" } ]
+    ```
+
+`task` é a [Tarefa](#tarefa) como estava. `purgeAfterUtc` é quando ela será apagada de vez.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/tasks/{idOrCode}/restore` { #post-restore }
+
+Tira a tarefa da lixeira, de volta à mesma lista e ao mesmo status. Dispara `task.restored`. Se,
+enquanto ela estava na lixeira, outra tarefa recebeu a mesma `externalReference`, a restaurada volta
+sem a referência, para a deduplicação continuar valendo.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">200</span> | A [Tarefa](#tarefa) restaurada |
+| <span class="nx-status nx-status--client">404</span> | A tarefa não está na lixeira deste workspace |
 | <span class="nx-status nx-status--client">409</span> | Com `task`: outra tarefa já usa a `externalReference`. Sem `task`: a tarefa foi alterada por outra pessoa durante a chamada; leia de novo e repita |
 
 Novo responsável recebe a notificação de atribuição; trocar para o mesmo responsável não notifica.

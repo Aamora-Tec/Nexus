@@ -15,6 +15,14 @@ public class WorkItemConfiguration : IEntityTypeConfiguration<WorkItem>
         // list views load Description along with the rest of the row.
         builder.Property(w => w.Description).HasMaxLength(WorkItem.MaxDescriptionLength);
 
+        // Lixeira (#198): tarefa excluída não aparece em consulta nenhuma. Quem precisa dela
+        // (a própria lixeira, o expurgo) usa IgnoreQueryFilters.
+        builder.HasQueryFilter(w => w.DeletedAtUtc == null);
+        builder.Property(w => w.DeletedByUserId).HasMaxLength(450);
+        builder.Property(w => w.DeletedByName).HasMaxLength(WorkItem.MaxDeletedByNameLength);
+        builder.HasIndex(w => w.DeletedAtUtc)
+            .HasFilter("\"DeletedAtUtc\" IS NOT NULL");
+
         // Optimistic concurrency via Postgres's built-in xmin system column — no new physical
         // column needed (every Postgres row already has one). Without this, two people editing
         // the same WorkItem concurrently would have the second SaveChangesAsync silently

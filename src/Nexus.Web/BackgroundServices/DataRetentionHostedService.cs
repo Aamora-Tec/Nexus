@@ -13,7 +13,8 @@ namespace Nexus.Web.BackgroundServices;
 public class DataRetentionHostedService(
     IDbContextFactory<AppDbContext> dbFactory,
     IConfiguration configuration,
-    ILogger<DataRetentionHostedService> logger) : BackgroundService
+    ILogger<DataRetentionHostedService> logger,
+    Nexus.Web.Services.AttachmentStorageService? storage = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -76,6 +77,15 @@ public class DataRetentionHostedService(
             await db.WebhookDeliveries
                 .Where(d => d.Status != WebhookDeliveryStatus.Pending && d.CreatedAtUtc < webhookDeliveryCutoff)
                 .ExecuteDeleteAsync(ct);
+
+            // Lixeira de tarefas (#198): o que ficou lá além do prazo é apagado de vez, com
+            // comentários, anexos (e os arquivos) e notificações. Horas lançadas ficam, avulsas.
+            var trashRetentionDays = configuration.GetValue("TRASH_RETENTION_DAYS", Nexus.Web.Services.TrashService.DefaultRetentionDays);
+            var purgedTasks = await new Nexus.Web.Services.TrashService(dbFactory).PurgeExpiredAsync(trashRetentionDays, storage, ct);
+            if (purgedTasks > 0)
+            {
+                logger.LogInformation("Data retention sweep purged {TaskCount} tasks from the trash.", purgedTasks);
+            }
 
             if (deletedAuditLogs > 0 || deletedNotifications > 0 || deletedContacts > 0)
             {

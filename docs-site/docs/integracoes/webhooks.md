@@ -27,6 +27,8 @@
 | `task.status_changed` | Mudou de status (painel da tarefa, arrastar no quadro, API) | `status` anterior |
 | `task.assignee_changed` | Mudou o responsável | `assignee` anterior (ou `null`) |
 | `task.updated` | Mudou título, descrição, tipo, prioridade, datas ou referência externa | só os campos que mudaram, com o valor anterior |
+| `task.deleted` | Tarefa excluída: foi para a lixeira | nada; `task` traz a tarefa como estava |
+| `task.restored` | Tarefa restaurada da lixeira | nada |
 | `comment.created` | Comentário novo na tarefa | nada; o comentário vem em `comment` |
 | `comment.updated` | Comentário editado (API ou MCP) | `content` anterior; o texto novo vem em `comment` |
 | `comment.deleted` | Comentário excluído (API ou MCP) | nada; `comment` traz o comentário como estava |

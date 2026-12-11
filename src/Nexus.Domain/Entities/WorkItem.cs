@@ -54,6 +54,15 @@ public class WorkItem
     public const int MaxExternalReferenceLength = 100;
     public string? ExternalReference { get; set; }
 
+    // Lixeira (#198): exclusão lógica. Com DeletedAtUtc preenchido a tarefa some de toda consulta
+    // (filtro global no AppDbContext) e é apagada de vez pelo job de retenção depois do prazo.
+    public DateTime? DeletedAtUtc { get; set; }
+    public string? DeletedByUserId { get; set; }
+
+    // Nome mostrado na lixeira: a pessoa, ou 'Integração "ERP"' quando veio de uma chave.
+    public const int MaxDeletedByNameLength = 200;
+    public string? DeletedByName { get; set; }
+
     public ICollection<CustomFieldValue> CustomFieldValues { get; set; } = new List<CustomFieldValue>();
     public ICollection<WorkItemAttachment> Attachments { get; set; } = new List<WorkItemAttachment>();
     public ICollection<WorkItemLabel> WorkItemLabels { get; set; } = new List<WorkItemLabel>();

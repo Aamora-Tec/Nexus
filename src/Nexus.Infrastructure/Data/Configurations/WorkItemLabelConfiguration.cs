@@ -8,6 +8,9 @@ public class WorkItemLabelConfiguration : IEntityTypeConfiguration<WorkItemLabel
 {
     public void Configure(EntityTypeBuilder<WorkItemLabel> builder)
     {
+        // Acompanha o filtro da lixeira (#198): o que é da tarefa excluída some junto com ela.
+        builder.HasQueryFilter(l => l.WorkItem.DeletedAtUtc == null);
+
         // Cascade: deleting a WorkItem should delete its label assignments.
         builder.HasOne(l => l.WorkItem)
             .WithMany(w => w.WorkItemLabels)

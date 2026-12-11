@@ -13,6 +13,10 @@ public class AuditLogEntry
     public string? ActorUserId { get; set; }
     public ApplicationUser? ActorUser { get; set; }
 
+    // A chave de API (nxk_) que fez a ação, quando veio da API ou do MCP. Sem FK: o registro
+    // sobrevive à chave revogada.
+    public Guid? ActorApiKeyId { get; set; }
+
     public AuditAction Action { get; set; }
 
     // Id of the affected record (e.g. the user id whose data was downloaded, the workspace

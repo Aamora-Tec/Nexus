@@ -8,6 +8,9 @@ public class WorkItemAttachmentConfiguration : IEntityTypeConfiguration<WorkItem
 {
     public void Configure(EntityTypeBuilder<WorkItemAttachment> builder)
     {
+        // Acompanha o filtro da lixeira (#198): o que é da tarefa excluída some junto com ela.
+        builder.HasQueryFilter(a => a.WorkItem.DeletedAtUtc == null);
+
         builder.Property(a => a.FileName).HasMaxLength(500).IsRequired();
         builder.Property(a => a.ContentType).HasMaxLength(200).IsRequired();
         builder.Property(a => a.StoragePath).HasMaxLength(500).IsRequired();
