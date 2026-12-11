@@ -48,12 +48,49 @@ disparam normalmente.
 | `delete_label` | Exclui uma etiqueta e a tira das tarefas; exige `confirm: true` (Owner/Admin) | sim |
 | `get_task_labels` | Etiquetas de uma tarefa | não |
 | `set_task_labels` | Troca as etiquetas de uma tarefa | sim |
+| `list_custom_fields` | Campos personalizados de uma lista | não |
+| `create_custom_field` | Cria um campo (Owner/Admin) | sim |
+| `update_custom_field` | Edita nome, obrigatório, ordem e opções (Owner/Admin) | sim |
+| `delete_custom_field` | Exclui um campo e os valores dele; exige `confirm: true` (Owner/Admin) | sim |
+| `get_task_custom_fields` | Campos de uma tarefa, com os valores | não |
+| `set_task_custom_fields` | Preenche campos de uma tarefa | sim |
+| `list_sprints` | Sprints de uma lista | não |
+| `create_sprint` | Cria uma sprint planejada | sim |
+| `update_sprint` | Edita uma sprint não encerrada | sim |
+| `start_sprint` | Inicia uma sprint (uma ativa por lista) | sim |
+| `complete_sprint` | Encerra a sprint ativa; o que não terminou volta ao backlog | sim |
+| `delete_sprint` | Exclui uma sprint planejada ou encerrada; exige `confirm: true` | sim |
+| `set_task_sprint` | Põe a tarefa numa sprint ou no backlog | sim |
+| `list_docs` | Documentos do workspace | não |
+| `get_doc` | Lê um documento, com o texto puro | não |
+| `create_doc` | Cria uma página de texto | sim |
+| `update_doc` | Renomeia ou substitui o texto de um documento | sim |
+| `delete_doc` | Exclui um documento; exige `confirm: true` | sim |
+| `list_webhooks` | Webhooks de saída (Owner/Admin) | sim |
+| `create_webhook` | Cadastra um webhook; devolve o segredo uma vez (Owner/Admin) | sim |
+| `set_webhook_active` | Pausa ou reativa um webhook (Owner/Admin) | sim |
+| `delete_webhook` | Exclui um webhook; exige `confirm: true` (Owner/Admin) | sim |
+| `list_webhook_deliveries` | Últimas entregas de um webhook (Owner/Admin) | sim |
+| `test_webhook` | Envia um ping de teste (Owner/Admin) | sim |
+| `list_attachments` | Anexos de uma tarefa, com o link para baixar pela API | não |
+| `delete_attachment` | Exclui um anexo; exige `confirm: true` | sim |
+| `list_invites` | Convites pendentes (Owner/Admin) | sim |
+| `invite_member` | Convida por e-mail, como Member ou Admin (Owner/Admin) | sim |
+| `cancel_invite` | Cancela um convite pendente (Owner/Admin) | sim |
+| `set_member_role` | Troca o papel para Member ou Admin; nunca mexe em Owner (Owner/Admin) | sim |
+| `remove_member` | Remove um membro; exige `confirm: true`; nunca Owner (Owner/Admin) | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |
 | `list_checkins` | Check-ins semanais, do mais recente para o mais antigo | não |
 | `draft_checkin` | Rascunho do check-in da semana a partir do quadro | não |
 | `post_checkin` | Registra ou atualiza o check-in da semana | sim |
+| `update_checkin` | Edita um check-in pelo id (Owner/Admin) | sim |
+| `delete_checkin` | Exclui um check-in; exige `confirm: true` (Owner/Admin) | sim |
+| `list_time_entries` | Lançamentos de horas num período | não |
+| `log_time_entry` | Registra horas de um membro | sim |
+| `update_time_entry` | Edita um lançamento (o de quem gerou a chave, ou qualquer um com chave de Owner/Admin) | sim |
+| `delete_time_entry` | Exclui um lançamento; exige `confirm: true` | sim |
 | `list_comments` | Comentários de uma tarefa, do mais antigo para o mais recente | não |
 | `create_comment` | Comenta numa tarefa, em nome de quem gerou a chave | sim |
 | `update_comment` | Edita um comentário de quem gerou a chave | sim |

@@ -79,6 +79,12 @@ public static class IntegrationApiEndpoints
         api.MapSpaces();
         api.MapListManagement();
         api.MapLabels();
+        api.MapCustomFields();
+        api.MapSprints();
+        api.MapDocs();
+        api.MapWebhooks();
+        api.MapMembers();
+        api.MapAttachments(AttachmentService.LargestLimitBytes(app.ServiceProvider.GetRequiredService<IConfiguration>()));
 
         return app;
     }

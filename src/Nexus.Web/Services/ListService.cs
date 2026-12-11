@@ -13,6 +13,12 @@ public enum StructureOutcomeStatus
 
     // A coluna ou a lista ainda tem tarefas ativas: mova ou exclua antes.
     HasActiveTasks,
+
+    // Quem pediu não pode fazer isto com este registro (por exemplo, excluir página de outra pessoa).
+    Forbidden,
+
+    // O arquivo passa do limite de tamanho do plano.
+    TooLarge,
 }
 
 /// <param name="Errors">Em Invalid: campo (camelCase) → mensagens.</param>

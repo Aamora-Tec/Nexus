@@ -461,9 +461,14 @@ public class WorkItemQueryService(IDbContextFactory<AppDbContext> dbFactory, Wor
             unfinished[i].SortOrder = maxBacklogSortOrder + 1 + i;
         }
 
-        await db.Sprints.Where(s => s.Id == sprintId && s.TaskListId == listId && s.Status == SprintStatus.Active).ExecuteUpdateAsync(s => s
-            .SetProperty(x => x.Status, SprintStatus.Completed)
-            .SetProperty(x => x.CompletedAtUtc, DateTime.UtcNow), ct);
+        // Rastreado, no mesmo SaveChanges das tarefas: encerrar a sprint e devolver o que não
+        // terminou ao backlog acontecem juntos ou não acontecem.
+        var sprint = await db.Sprints.FirstOrDefaultAsync(s => s.Id == sprintId && s.TaskListId == listId && s.Status == SprintStatus.Active, ct);
+        if (sprint is not null)
+        {
+            sprint.Status = SprintStatus.Completed;
+            sprint.CompletedAtUtc = DateTime.UtcNow;
+        }
 
         await db.SaveChangesAsync(ct);
     }

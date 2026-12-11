@@ -24,6 +24,13 @@ public sealed class NexusTools(
     SpaceService spaces,
     ListService lists,
     LabelService labels,
+    CustomFieldService customFields,
+    SprintService sprints,
+    DocService docs,
+    Services.Webhooks.WebhookService webhooks,
+    AttachmentService attachments,
+    MemberService members,
+    Services.TimeTracking.TimeTrackingService time,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -477,6 +484,553 @@ public sealed class NexusTools(
         };
     }
 
+    [McpServerTool(Name = "list_custom_fields"), Description("Campos personalizados de uma lista: nome, tipo (Text, Number, Date, Select), obrigatório e opções.")]
+    public async Task<IReadOnlyList<CustomFieldResponse>> ListCustomFields(ClaimsPrincipal user, [Description("Id da lista.")] Guid listId, CancellationToken ct = default)
+    {
+        var result = await customFields.ListAsync(WorkspaceOf(user), listId, ct) ?? throw new McpException("Lista não encontrada neste workspace.");
+        return CustomFieldEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "create_custom_field"), Description("Cria um campo personalizado numa lista. Só Owner/Admin.")]
+    public async Task<CustomFieldResponse> CreateCustomField(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Nome, até 200 caracteres.")] string name,
+        [Description("Text, Number, Date ou Select.")] CustomFieldType type,
+        [Description("true se a tarefa precisa ter o campo preenchido na tela.")] bool required = false,
+        [Description("Só Select: os rótulos das opções, na ordem.")] IReadOnlyList<string>? options = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await customFields.CreateAsync(workspaceId, listId, name, type, required, options, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => CustomFieldEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Lista não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "update_custom_field"), Description("Edita um campo personalizado. Só Owner/Admin. O tipo não muda. options (só Select) é a lista completa: com id mantém ou renomeia, sem id cria, ausente sai e esvazia as tarefas que a usavam.")]
+    public async Task<CustomFieldResponse> UpdateCustomField(
+        ClaimsPrincipal user,
+        [Description("Id do campo.")] Guid fieldId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("Obrigatório ou não.")] bool? required = null,
+        [Description("Nova posição.")] int? sortOrder = null,
+        [Description("Só Select: lista completa de opções (id opcional, label).")] IReadOnlyList<CustomFieldOptionInput>? options = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await customFields.UpdateAsync(workspaceId, fieldId, name, required, sortOrder, options, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => CustomFieldEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Campo não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "delete_custom_field"), Description("Exclui um campo personalizado e os valores dele em todas as tarefas. Só Owner/Admin e com confirm=true. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteCustomField(
+        ClaimsPrincipal user,
+        [Description("Id do campo.")] Guid fieldId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await customFields.DeleteAsync(workspaceId, fieldId, ct);
+        return outcome.Status == StructureOutcomeStatus.Ok
+            ? $"Campo \"{outcome.Value!.Name}\" excluído, com {outcome.ActiveTasks} valor(es) preenchido(s)."
+            : throw new McpException("Campo não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "get_task_custom_fields"), Description("Campos personalizados de uma tarefa (id ou código TASK-12), com o valor de cada um (null quando vazio).")]
+    public async Task<IReadOnlyList<TaskCustomFieldResponse>> GetTaskCustomFields(ClaimsPrincipal user, [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode, CancellationToken ct = default)
+    {
+        var result = await customFields.GetTaskValuesAsync(WorkspaceOf(user), idOrCode, ct) ?? throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace.");
+        return CustomFieldEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "set_task_custom_fields"), Description("Preenche campos personalizados de uma tarefa. Exige chave de leitura e escrita. Só os campos informados mudam; vazio limpa. Number com ponto decimal, Date yyyy-MM-dd, Select pelo id ou pelo rótulo da opção.")]
+    public async Task<IReadOnlyList<TaskCustomFieldResponse>> SetTaskCustomFields(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode,
+        [Description("Id do campo → valor.")] IReadOnlyDictionary<Guid, string?> values,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await customFields.SetTaskValuesAsync(WorkspaceOf(user), idOrCode, values, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => CustomFieldEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace."),
+            _ => throw new McpException(string.Join(" ", outcome.Errors!.Select(e => $"{e.Key}: {string.Join(" ", e.Value)}"))),
+        };
+    }
+
+    [McpServerTool(Name = "list_sprints"), Description("Sprints de uma lista: planejadas e a ativa; includeCompleted=true traz as encerradas.")]
+    public async Task<IReadOnlyList<SprintResponse>> ListSprints(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("true para incluir as encerradas.")] bool includeCompleted = false,
+        CancellationToken ct = default)
+    {
+        var result = await sprints.ListAsync(WorkspaceOf(user), listId, includeCompleted, ct) ?? throw new McpException("Lista não encontrada neste workspace.");
+        return SprintEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "create_sprint"), Description("Cria uma sprint planejada numa lista. Exige chave de leitura e escrita.")]
+    public async Task<SprintResponse> CreateSprint(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Nome, até 200 caracteres.")] string name,
+        [Description("Data de início (yyyy-MM-dd).")] DateOnly startDate,
+        [Description("Data de término (yyyy-MM-dd), depois do início.")] DateOnly endDate,
+        [Description("Meta da sprint, até 1000 caracteres.")] string? goal = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await sprints.CreateAsync(WorkspaceOf(user), listId, new SprintInput(name, goal, startDate, endDate), ct);
+        return SprintResult(outcome, "Lista não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "update_sprint"), Description("Edita uma sprint não encerrada. Exige chave de leitura e escrita. Só o que for informado muda; goal vazio limpa.")]
+    public async Task<SprintResponse> UpdateSprint(
+        ClaimsPrincipal user,
+        [Description("Id da sprint.")] Guid sprintId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("Nova meta; vazio limpa.")] string? goal = null,
+        [Description("Nova data de início (yyyy-MM-dd).")] DateOnly? startDate = null,
+        [Description("Nova data de término (yyyy-MM-dd).")] DateOnly? endDate = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        return SprintResult(await sprints.UpdateAsync(WorkspaceOf(user), sprintId, new SprintInput(name, goal, startDate, endDate), ct), "Sprint não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "start_sprint"), Description("Inicia uma sprint planejada. Só uma ativa por lista. Exige chave de leitura e escrita.")]
+    public async Task<SprintResponse> StartSprint(ClaimsPrincipal user, [Description("Id da sprint.")] Guid sprintId, CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        return SprintResult(await sprints.StartAsync(WorkspaceOf(user), sprintId, ct), "Sprint não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "complete_sprint"), Description("Encerra a sprint ativa; as tarefas que não estão numa coluna Done voltam ao backlog. Exige chave de leitura e escrita.")]
+    public async Task<SprintResponse> CompleteSprint(ClaimsPrincipal user, [Description("Id da sprint.")] Guid sprintId, CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        return SprintResult(await sprints.CompleteAsync(WorkspaceOf(user), sprintId, ct), "Sprint não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "delete_sprint"), Description("Exclui uma sprint planejada ou encerrada (nunca a ativa); as tarefas voltam ao backlog e o burndown sai junto. Exige chave de leitura e escrita e confirm=true. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteSprint(
+        ClaimsPrincipal user,
+        [Description("Id da sprint.")] Guid sprintId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var workspaceId = WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await sprints.DeleteAsync(workspaceId, sprintId, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Sprint \"{outcome.Value!.Name}\" excluída; {outcome.ActiveTasks} tarefa(s) voltaram ao backlog.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Sprint não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "set_task_sprint"), Description("Põe uma tarefa numa sprint não encerrada da lista dela, ou no backlog (sprintId vazio). Exige chave de leitura e escrita.")]
+    public async Task<TaskSprintResponse> SetTaskSprint(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode,
+        [Description("Id da sprint; omita para devolver ao backlog.")] Guid? sprintId = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await sprints.SetTaskSprintAsync(WorkspaceOf(user), idOrCode, sprintId, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => new TaskSprintResponse(outcome.Value!.Id, outcome.Value.Code, outcome.Value.SprintId),
+            StructureOutcomeStatus.NotFound => throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_docs"), Description("Lista os documentos do workspace (páginas de texto, planilhas e arquivos importados), do alterado mais recentemente para o mais antigo.")]
+    public async Task<IReadOnlyList<DocSummaryResponse>> ListDocs(ClaimsPrincipal user, CancellationToken ct = default) =>
+        (await docs.ListAsync(WorkspaceOf(user), ct)).Select(DocEndpoints.ToSummary).ToList();
+
+    [McpServerTool(Name = "get_doc"), Description("Lê um documento. content traz o texto puro, uma linha por parágrafo (só páginas de texto).")]
+    public async Task<DocResponse> GetDoc(ClaimsPrincipal user, [Description("Id do documento (veja list_docs).")] Guid docId, CancellationToken ct = default)
+    {
+        var doc = await docs.GetAsync(WorkspaceOf(user), docId, ct) ?? throw new McpException("Documento não encontrado neste workspace.");
+        return DocEndpoints.ToResponse(doc);
+    }
+
+    [McpServerTool(Name = "create_doc"), Description("Cria uma página de texto no workspace. Exige chave de leitura e escrita.")]
+    public async Task<DocResponse> CreateDoc(
+        ClaimsPrincipal user,
+        [Description("Título, até 200 caracteres.")] string title,
+        [Description("Texto puro, uma linha por parágrafo.")] string? content = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await docs.CreateAsync(WorkspaceOf(user), title, content, user.GetKeyCreatorUserId(), ct);
+        return outcome.Status == StructureOutcomeStatus.Ok ? DocEndpoints.ToResponse(outcome.Value!) : throw new McpException(outcome.ErrorText);
+    }
+
+    [McpServerTool(Name = "update_doc"), Description("Edita um documento. Exige chave de leitura e escrita. title em qualquer página; content (só texto) substitui o texto inteiro, então leia com get_doc antes e mande o texto completo.")]
+    public async Task<DocResponse> UpdateDoc(
+        ClaimsPrincipal user,
+        [Description("Id do documento.")] Guid docId,
+        [Description("Novo título.")] string? title = null,
+        [Description("Texto completo novo, uma linha por parágrafo.")] string? content = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await docs.UpdateAsync(WorkspaceOf(user), docId, title, content, user.GetKeyCreatorUserId(), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => DocEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Documento não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "delete_doc"), Description("Exclui um documento, de forma definitiva. Exige chave de leitura e escrita e confirm=true; só documentos de quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteDoc(
+        ClaimsPrincipal user,
+        [Description("Id do documento.")] Guid docId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var workspaceId = WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await docs.DeleteAsync(workspaceId, docId, await DocEndpoints.ActorAsync(user, admin, ct), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Documento \"{outcome.Value!.Title}\" excluído.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Documento não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_webhooks"), Description("Lista os webhooks de saída do workspace: nome, URL, eventos e se está pausado. Só Owner/Admin.")]
+    public async Task<IReadOnlyList<WebhookResponse>> ListWebhooks(ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return (await webhooks.ListAsync(workspaceId, ct)).Select(WebhookEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "create_webhook"), Description("Cadastra um webhook de saída. Só Owner/Admin. A URL precisa ser https e pública. A resposta traz o segredo whsec_ uma única vez: entregue à pessoa para ela guardar no sistema que recebe.")]
+    public async Task<WebhookCreatedResponse> CreateWebhook(
+        ClaimsPrincipal user,
+        [Description("Nome, como o sistema que vai receber (até 80 caracteres).")] string name,
+        [Description("URL https pública que recebe os eventos.")] string url,
+        [Description("Eventos: task.created, task.updated, task.status_changed, task.assignee_changed, task.deleted, task.restored, comment.created, comment.updated, comment.deleted.")] IReadOnlyList<string> events,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var parsed = WebhookEventNames.Parse(events, out var unknown);
+        if (unknown.Count > 0)
+        {
+            throw new McpException($"Eventos desconhecidos: {string.Join(", ", unknown)}.");
+        }
+
+        var result = await webhooks.CreateAsync(workspaceId, name, url, parsed, user.GetKeyCreatorUserId(), ct, user.GetKeyId());
+        return result.Status switch
+        {
+            Services.Webhooks.WebhookCreateStatus.Created => new WebhookCreatedResponse(WebhookEndpoints.ToResponse(result.Webhook!), result.Secret!),
+            Services.Webhooks.WebhookCreateStatus.LimitReached => throw new McpException($"O workspace já tem {Services.Webhooks.WebhookService.MaxWebhooksPerWorkspace} webhooks."),
+            Services.Webhooks.WebhookCreateStatus.PlanDoesNotIncludeApi => throw new McpException("Webhooks de saída estão nos planos Pro e Business."),
+            _ => throw new McpException(result.Error ?? "Webhook inválido."),
+        };
+    }
+
+    [McpServerTool(Name = "set_webhook_active"), Description("Pausa (false) ou reativa (true) um webhook. Reativar zera as falhas seguidas. Só Owner/Admin.")]
+    public async Task<WebhookResponse> SetWebhookActive(
+        ClaimsPrincipal user,
+        [Description("Id do webhook.")] Guid webhookId,
+        [Description("false pausa, true reativa.")] bool isActive,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!await webhooks.SetActiveAsync(workspaceId, webhookId, isActive, ct))
+        {
+            throw new McpException("Webhook não encontrado neste workspace.");
+        }
+
+        return WebhookEndpoints.ToResponse((await webhooks.ListAsync(workspaceId, ct)).First(w => w.Id == webhookId));
+    }
+
+    [McpServerTool(Name = "delete_webhook"), Description("Exclui um webhook. Só Owner/Admin e com confirm=true. Para só parar os envios, prefira set_webhook_active com false. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteWebhook(
+        ClaimsPrincipal user,
+        [Description("Id do webhook.")] Guid webhookId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        return await webhooks.DeleteAsync(workspaceId, webhookId, user.GetKeyCreatorUserId(), ct, user.GetKeyId())
+            ? "Webhook excluído."
+            : throw new McpException("Webhook não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "list_webhook_deliveries"), Description("As 20 entregas mais recentes de um webhook, com status HTTP e o começo da resposta. Só Owner/Admin.")]
+    public async Task<IReadOnlyList<WebhookDeliveryResponse>> ListWebhookDeliveries(ClaimsPrincipal user, [Description("Id do webhook.")] Guid webhookId, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if ((await webhooks.ListAsync(workspaceId, ct)).All(w => w.Id != webhookId))
+        {
+            throw new McpException("Webhook não encontrado neste workspace.");
+        }
+
+        return (await webhooks.ListDeliveriesAsync(workspaceId, webhookId, ct)).Select(WebhookEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "test_webhook"), Description("Envia um evento ping de teste para o webhook. A entrega aparece em list_webhook_deliveries. Só Owner/Admin.")]
+    public async Task<string> TestWebhook(ClaimsPrincipal user, [Description("Id do webhook.")] Guid webhookId, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return await webhooks.SendTestAsync(workspaceId, webhookId, ct)
+            ? "Ping enfileirado. Veja o resultado em list_webhook_deliveries em alguns segundos."
+            : throw new McpException("Webhook não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "list_attachments"), Description("Anexos de uma tarefa (id ou código TASK-12): nome, tipo, tamanho e quem enviou. Para enviar ou baixar arquivos, use a API REST.")]
+    public async Task<IReadOnlyList<AttachmentResponse>> ListAttachments(ClaimsPrincipal user, [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode, CancellationToken ct = default)
+    {
+        var result = await attachments.ListAsync(WorkspaceOf(user), idOrCode, ct) ?? throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace.");
+        return AttachmentEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "delete_attachment"), Description("Exclui um anexo, de forma definitiva. Exige chave de leitura e escrita e confirm=true; só anexos enviados por quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteAttachment(
+        ClaimsPrincipal user,
+        [Description("Id do anexo (veja list_attachments).")] Guid attachmentId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var workspaceId = WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await attachments.DeleteAsync(workspaceId, attachmentId, await AttachmentEndpoints.ActorAsync(user, admin, ct), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"Anexo \"{outcome.Value!.FileName}\" excluído.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Anexo não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_invites"), Description("Convites pendentes do workspace, inclusive os expirados. Só Owner/Admin.")]
+    public async Task<IReadOnlyList<InviteResponse>> ListInvites(ClaimsPrincipal user, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return (await members.ListInvitesAsync(workspaceId, ct)).Select(MemberEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "invite_member"), Description("Convida uma pessoa por e-mail; ela só entra depois de aceitar pelo link. Só Owner/Admin. Papel Member ou Admin (nunca Owner). Confirme o e-mail com a pessoa antes.")]
+    public async Task<InviteCreatedResponse> InviteMember(
+        ClaimsPrincipal user,
+        [Description("E-mail de quem vai ser convidado.")] string email,
+        [Description("Member (padrão) ou Admin.")] WorkspaceRole role = WorkspaceRole.Member,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await members.InviteAsync(workspaceId, email, role, MemberEndpoints.Actor(user), ct);
+        return outcome.Status == StructureOutcomeStatus.Ok
+            ? new InviteCreatedResponse(MemberEndpoints.ToResponse(outcome.Value!), EmailSent: outcome.ActiveTasks == 0)
+            : throw new McpException(outcome.ErrorText);
+    }
+
+    [McpServerTool(Name = "cancel_invite"), Description("Cancela um convite pendente; o link enviado deixa de funcionar. Só Owner/Admin.")]
+    public async Task<string> CancelInvite(ClaimsPrincipal user, [Description("Id do convite (veja list_invites).")] Guid inviteId, CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        return await members.CancelInviteAsync(workspaceId, inviteId, MemberEndpoints.Actor(user), ct)
+            ? "Convite cancelado."
+            : throw new McpException("Convite pendente não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "set_member_role"), Description("Troca o papel de um membro para Member ou Admin. Só Owner/Admin. O papel de um Owner só muda pela tela.")]
+    public async Task<MemberResponse> SetMemberRole(
+        ClaimsPrincipal user,
+        [Description("Id do membro (veja list_members).")] string userId,
+        [Description("Member ou Admin.")] WorkspaceRole role,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await members.ChangeRoleAsync(workspaceId, userId, role, MemberEndpoints.Actor(user), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => MemberEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Membro não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "remove_member"), Description("Remove um membro do workspace. Só Owner/Admin e com confirm=true. Owners e quem gerou a chave não são removidos pela API. Confirme com a pessoa antes.")]
+    public async Task<string> RemoveMember(
+        ClaimsPrincipal user,
+        [Description("Id do membro (veja list_members).")] string userId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Remoção não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await members.RemoveAsync(workspaceId, userId, MemberEndpoints.Actor(user), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => $"{ApiMapping.DisplayNameOf(outcome.Value!.User.DisplayName, outcome.Value.User.Email)} foi removido do workspace.",
+            StructureOutcomeStatus.NotFound => throw new McpException("Membro não encontrado neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_time_entries"), Description("Lançamentos de horas do workspace num período (from/to, padrão: mês atual), opcionalmente de uma pessoa.")]
+    public async Task<IReadOnlyList<TimeEntryResponse>> ListTimeEntries(
+        ClaimsPrincipal user,
+        [Description("Início do período (yyyy-MM-dd).")] DateTime? from = null,
+        [Description("Fim do período (yyyy-MM-dd).")] DateTime? to = null,
+        [Description("Id da pessoa (veja list_members); omita para todas.")] string? userId = null,
+        CancellationToken ct = default)
+    {
+        var today = DateTime.UtcNow.Date;
+        var start = from ?? new DateTime(today.Year, today.Month, 1);
+        var end = to ?? start.AddMonths(1).AddDays(-1);
+        return (await time.ListAsync(WorkspaceOf(user), userId, start, end, ct)).Select(TimeEntryEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "log_time_entry"), Description("Registra horas de um membro. Exige chave de leitura e escrita. Com dois ou mais contratos ativos no workspace, informe contractId.")]
+    public async Task<TimeEntryResponse> LogTimeEntry(
+        ClaimsPrincipal user,
+        [Description("Id de quem trabalhou (veja list_members).")] string userId,
+        [Description("Dia trabalhado (yyyy-MM-dd).")] DateTime date,
+        [Description("Horas, até duas casas decimais (até 24).")] decimal hours,
+        [Description("Id da tarefa, opcional.")] Guid? taskId = null,
+        [Description("Id do contrato, opcional.")] Guid? contractId = null,
+        [Description("O que foi feito.")] string? comment = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var result = await time.LogAsync(WorkspaceOf(user), userId, new Services.TimeTracking.TimeEntryInput(date, hours, taskId, null, contractId, comment), ct: ct);
+        return result.Status == Services.TimeTracking.TimeEntryStatus.Ok
+            ? TimeEntryEndpoints.ToResponse(result.Entry!)
+            : throw new McpException(result.Error ?? "Lançamento inválido.");
+    }
+
+    [McpServerTool(Name = "update_time_entry"), Description("Edita um lançamento de horas. Exige chave de leitura e escrita; só lançamentos de quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Só o que for informado muda.")]
+    public async Task<TimeEntryResponse> UpdateTimeEntry(
+        ClaimsPrincipal user,
+        [Description("Id do lançamento (veja list_time_entries).")] Guid entryId,
+        [Description("Novo dia (yyyy-MM-dd).")] DateTime? date = null,
+        [Description("Novas horas.")] decimal? hours = null,
+        [Description("Nova tarefa; Guid vazio desvincula.")] Guid? taskId = null,
+        [Description("Novo contrato; Guid vazio desvincula.")] Guid? contractId = null,
+        [Description("Novo comentário.")] string? comment = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        WorkspaceOf(user);
+        var result = await TimeEntryEndpoints.UpdateEntryAsync(user, entryId, new TimeEntryUpdateRequest(date, hours, taskId, null, contractId, comment), time, admin, ct);
+        return result.Status switch
+        {
+            Services.TimeTracking.TimeEntryStatus.Ok => TimeEntryEndpoints.ToResponse(result.Entry!),
+            Services.TimeTracking.TimeEntryStatus.NotFound => throw new McpException("Lançamento não encontrado neste workspace."),
+            Services.TimeTracking.TimeEntryStatus.Forbidden => throw new McpException(TimeEntryEndpoints.NotYours),
+            _ => throw new McpException(result.Error ?? "Lançamento inválido."),
+        };
+    }
+
+    [McpServerTool(Name = "delete_time_entry"), Description("Exclui um lançamento de horas. Exige chave de leitura e escrita e confirm=true; só lançamentos de quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteTimeEntry(
+        ClaimsPrincipal user,
+        [Description("Id do lançamento.")] Guid entryId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        return await TimeEntryEndpoints.DeleteEntryAsync(user, entryId, time, admin, ct) switch
+        {
+            Services.TimeTracking.TimeEntryStatus.Ok => "Lançamento excluído.",
+            Services.TimeTracking.TimeEntryStatus.Forbidden => throw new McpException(TimeEntryEndpoints.NotYours),
+            _ => throw new McpException("Lançamento não encontrado neste workspace."),
+        };
+    }
+
+    [McpServerTool(Name = "update_checkin"), Description("Edita um check-in pelo id (veja list_checkins). Só Owner/Admin. Só o que for informado muda; a semana não muda.")]
+    public async Task<CheckinResponse> UpdateCheckin(
+        ClaimsPrincipal user,
+        [Description("Id do check-in.")] Guid checkinId,
+        [Description("OnTrack, Frozen, OffTrack ou AtRisk.")] CheckinPerception? perception = null,
+        [Description("O que foi concluído.")] string? finished = null,
+        [Description("O que está em andamento.")] string? inProgress = null,
+        [Description("Próximos passos.")] string? nextSteps = null,
+        [Description("Observações.")] string? observations = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var result = await checkins.UpdateAsync(workspaceId, checkinId, perception, finished, inProgress, nextSteps, observations, user.GetKeyCreatorUserId(), ct);
+        return result.Status is CheckinSaveStatus.Created or CheckinSaveStatus.Updated
+            ? CheckinEndpoints.ToResponse((await checkins.GetAsync(workspaceId, checkinId, ct))!)
+            : throw new McpException(result.Error ?? "Check-in não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "delete_checkin"), Description("Exclui um check-in. Só Owner/Admin e com confirm=true. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteCheckin(
+        ClaimsPrincipal user,
+        [Description("Id do check-in.")] Guid checkinId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        return await checkins.DeleteAsync(workspaceId, checkinId, user.GetKeyCreatorUserId(), user.GetKeyId(), ct)
+            ? "Check-in excluído."
+            : throw new McpException("Check-in não encontrado neste workspace.");
+    }
+
     [McpServerTool(Name = "list_checkins"), Description("Lista os check-ins semanais do workspace, do mais recente para o mais antigo: percepção (OnTrack, Frozen, OffTrack, AtRisk) e os quatro textos.")]
     public async Task<IReadOnlyList<CheckinResponse>> ListCheckins(ClaimsPrincipal user, CancellationToken ct)
     {
@@ -613,6 +1167,13 @@ public sealed class NexusTools(
         CommentOutcomeStatus.NotFound => "Comentário não encontrado neste workspace.",
         CommentOutcomeStatus.NotAuthor => "A chave só edita ou exclui comentários de quem a gerou.",
         _ => outcome.Error ?? "Comentário inválido.",
+    };
+
+    private static SprintResponse SprintResult(StructureOutcome<Sprint> outcome, string notFound) => outcome.Status switch
+    {
+        StructureOutcomeStatus.Ok => SprintEndpoints.ToResponse(outcome.Value!),
+        StructureOutcomeStatus.NotFound => throw new McpException(notFound),
+        _ => throw new McpException(outcome.ErrorText),
     };
 
     private static string Errors(WorkItemOutcome outcome) =>

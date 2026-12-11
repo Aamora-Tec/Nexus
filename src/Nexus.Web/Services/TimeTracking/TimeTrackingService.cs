@@ -196,7 +196,14 @@ public class TimeTrackingService(
         return new TimeEntryResult(TimeEntryStatus.Ok, await LoadAsync(db, entry.Id, ct));
     }
 
-    public async Task<TimeEntryStatus> DeleteAsync(Guid workspaceId, Guid entryId, string actorUserId, bool actorIsAdmin, CancellationToken ct = default)
+    /// <summary>Um lançamento do workspace, com pessoa, tarefa, contrato e atividade; null se não for dele.</summary>
+    public async Task<TimeEntry?> GetAsync(Guid workspaceId, Guid entryId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await Query(db).FirstOrDefaultAsync(e => e.Id == entryId && e.WorkspaceId == workspaceId, ct);
+    }
+
+    public async Task<TimeEntryStatus> DeleteAsync(Guid workspaceId, Guid entryId, string actorUserId, bool actorIsAdmin, CancellationToken ct = default, Guid? actorApiKeyId = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var entry = await db.TimeEntries.FirstOrDefaultAsync(e => e.Id == entryId && e.WorkspaceId == workspaceId, ct);
@@ -214,7 +221,7 @@ public class TimeTrackingService(
         await db.SaveChangesAsync(ct);
         if (entry.UserId != actorUserId)
         {
-            await audit.LogAsync(actorUserId, AuditAction.TimeEntryDeletedByAdmin, entry.Id.ToString(), $"{entry.Hours:0.##} h de {entry.UserId} em {entry.Date:yyyy-MM-dd}, workspace {workspaceId}", ct);
+            await audit.LogAsync(actorUserId, AuditAction.TimeEntryDeletedByAdmin, entry.Id.ToString(), $"{entry.Hours:0.##} h de {entry.UserId} em {entry.Date:yyyy-MM-dd}, workspace {workspaceId}", ct, actorApiKeyId);
         }
 
         return TimeEntryStatus.Ok;

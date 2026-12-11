@@ -220,7 +220,7 @@ server {
     server_name nexus.suaempresa.com.br;
     ssl_certificate     /etc/ssl/nexus/fullchain.pem;
     ssl_certificate_key /etc/ssl/nexus/privkey.pem;
-    client_max_body_size 12m;
+    client_max_body_size 101m;
 
     location / {
         proxy_pass http://127.0.0.1:5100;
@@ -269,7 +269,7 @@ O app expõe só `127.0.0.1:5100`; quem fala com a internet é o proxy, que term
 
 - repassar o **WebSocket** (o Nexus mantém uma conexão persistente por usuário);
 - enviar `Host`, `X-Forwarded-For` e `X-Forwarded-Proto: https`;
-- aceitar corpo de até 12 MB (anexos) e não cortar conexões longas.
+- aceitar corpo de até 101 MB (anexos pela API) e não cortar conexões longas.
 
 `KNOWN_PROXIES` no compose é o gateway da rede Docker (`172.30.0.1`): é dele que o app aceita o
 cabeçalho `X-Forwarded-For`. Por isso a rede tem IP fixo.

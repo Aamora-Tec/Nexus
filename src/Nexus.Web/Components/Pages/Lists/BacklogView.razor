@@ -13,6 +13,7 @@
 @inject WorkItemQueryService QueryService
 @inject ListViewLoader ListLoader
 @inject NavigationContextService NavContext
+@inject SprintService Sprints
 @inject ToastService Toasts
 @inject WorkspacePlanService PlanService
 
@@ -417,20 +418,14 @@
         isSavingSprint = true;
         errorMessage = null;
 
-        await using (var db = await DbFactory.CreateDbContextAsync())
+        var outcome = await Sprints.CreateAsync(workspaceId, ListId, new SprintInput(
+            createSprintModel.Name, createSprintModel.Goal ?? "",
+            DateOnly.FromDateTime(createSprintModel.StartDate), DateOnly.FromDateTime(createSprintModel.EndDate)));
+        if (outcome.Status != StructureOutcomeStatus.Ok)
         {
-            db.Sprints.Add(new Sprint
-            {
-                Id = Guid.NewGuid(),
-                TaskListId = ListId,
-                Name = createSprintModel.Name.Trim(),
-                Goal = string.IsNullOrWhiteSpace(createSprintModel.Goal) ? null : createSprintModel.Goal.Trim(),
-                StartDateUtc = DateTime.SpecifyKind(createSprintModel.StartDate, DateTimeKind.Utc),
-                EndDateUtc = DateTime.SpecifyKind(createSprintModel.EndDate, DateTimeKind.Utc),
-                Status = SprintStatus.Planned,
-                CreatedAtUtc = DateTime.UtcNow
-            });
-            await db.SaveChangesAsync();
+            errorMessage = outcome.ErrorText;
+            isSavingSprint = false;
+            return;
         }
 
         showCreateSprintForm = false;

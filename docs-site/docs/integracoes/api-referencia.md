@@ -38,6 +38,39 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--delete">DELETE</span> | [`/labels/{id}?confirm=true`](#delete-label) | Exclui uma etiqueta (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/labels`](#get-task-labels) | Etiquetas de uma tarefa |
 | <span class="nx-verb nx-verb--put">PUT</span> | [`/tasks/{idOrCode}/labels`](#put-task-labels) | Troca as etiquetas de uma tarefa |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/lists/{id}/custom-fields`](#get-custom-fields) | Campos personalizados de uma lista |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/lists/{id}/custom-fields`](#post-custom-fields) | Cria um campo (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/custom-fields/{id}`](#patch-custom-field) | Edita um campo (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/custom-fields/{id}?confirm=true`](#delete-custom-field) | Exclui um campo (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/custom-fields`](#get-task-custom-fields) | Campos de uma tarefa, com os valores |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/tasks/{idOrCode}/custom-fields`](#patch-task-custom-fields) | Preenche campos de uma tarefa |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/lists/{id}/sprints`](#get-sprints) | Sprints de uma lista |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/lists/{id}/sprints`](#post-sprints) | Cria uma sprint |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/sprints/{id}`](#patch-sprint) | Edita uma sprint |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/sprints/{id}/start`](#start-sprint) | Inicia uma sprint |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/sprints/{id}/complete`](#complete-sprint) | Encerra a sprint ativa |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/sprints/{id}?confirm=true`](#delete-sprint) | Exclui uma sprint |
+| <span class="nx-verb nx-verb--put">PUT</span> | [`/tasks/{idOrCode}/sprint`](#put-task-sprint) | Põe a tarefa numa sprint ou no backlog |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/docs`](#get-docs) | Documentos do workspace |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/docs/{id}`](#get-doc) | Lê um documento |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/docs`](#post-docs) | Cria uma página de texto |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/docs/{id}`](#patch-doc) | Edita um documento |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/docs/{id}?confirm=true`](#delete-doc) | Exclui um documento |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/webhooks`](#get-webhooks) | Webhooks de saída (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/webhooks`](#post-webhooks) | Cadastra um webhook (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/webhooks/{id}`](#patch-webhook) | Pausa ou reativa (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/webhooks/{id}?confirm=true`](#delete-webhook) | Exclui um webhook (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/webhooks/{id}/deliveries`](#get-webhook-deliveries) | Últimas entregas (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/webhooks/{id}/test`](#post-webhook-test) | Envia um ping de teste (Owner/Admin) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/attachments`](#get-attachments) | Anexos de uma tarefa |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/attachments`](#post-attachments) | Anexa um arquivo (multipart) |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/attachments/{id}/content`](#get-attachment-content) | Baixa um anexo |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/attachments/{id}?confirm=true`](#delete-attachment) | Exclui um anexo |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/invites`](#get-invites) | Convites pendentes (Owner/Admin) |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/invites`](#post-invites) | Convida uma pessoa (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/invites/{id}`](#delete-invite) | Cancela um convite (Owner/Admin) |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/members/{userId}`](#patch-member) | Troca o papel de um membro (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/members/{userId}?confirm=true`](#delete-member) | Remove um membro (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks`](#get-tasks) | Lista tarefas, paginada, com filtros |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}`](#get-task) | Uma tarefa pelo id ou pelo código |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks`](#post-tasks) | Cria uma tarefa |
@@ -47,8 +80,12 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/restore`](#post-restore) | Restaura uma tarefa da lixeira |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/time-entries`](#get-time-entries) | Lista lançamentos de horas |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/time-entries`](#post-time-entries) | Registra horas de um membro |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/time-entries/{id}`](#patch-time-entry) | Edita um lançamento |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/time-entries/{id}?confirm=true`](#delete-time-entry) | Exclui um lançamento |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/checkins`](#get-checkins) | Lista os check-ins semanais |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/checkins`](#post-checkins) | Registra ou atualiza o check-in de uma semana |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/checkins/{id}`](#patch-checkin) | Edita um check-in (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/checkins/{id}?confirm=true`](#delete-checkin) | Exclui um check-in (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/comments`](#get-comments) | Comentários de uma tarefa |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/comments`](#post-comments) | Comenta numa tarefa |
 | <span class="nx-verb nx-verb--patch">PATCH</span> | [`/comments/{id}`](#patch-comment) | Edita um comentário |
@@ -336,6 +373,336 @@ curl -s -X PUT $NEXUS/api/v1/tasks/TASK-12/labels \
   -d '{ "labelIds": ["...", "..."] }'
 ```
 
+## Campos personalizados
+
+Como a etiqueta, o campo é **da lista**. Criar, editar e excluir é de Owner ou Admin, como na tela
+de campos; preencher numa tarefa vale para qualquer chave de leitura e escrita.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/lists/{id}/custom-fields` { #get-custom-fields }
+
+```json
+[ { "id": "...", "listId": "...", "name": "Região", "type": "Select", "required": true, "sortOrder": 0,
+    "options": [ { "id": "...", "label": "Sul" }, { "id": "...", "label": "Sudeste" } ] } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/lists/{id}/custom-fields` { #post-custom-fields }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 200 caracteres |
+| `type` | sim | `Text`, `Number`, `Date` ou `Select`. Não muda depois |
+| `required` | não | `true`: a tela exige o campo preenchido ao salvar a tarefa |
+| `options` | só `Select` | Rótulos, na ordem, sem repetir; até 100 |
+
+Até 50 campos por lista.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/custom-fields/{id}` { #patch-custom-field }
+
+`name`, `required`, `sortOrder` e, nos campos `Select`, `options` com a **lista completa**:
+
+```json
+{ "options": [ { "id": "<id de Sudeste>", "label": "Sudeste e RJ" }, { "label": "Norte" } ] }
+```
+
+Opção com `id` é mantida (e renomeada, se o rótulo mudou); sem `id` é criada; a que não vier sai,
+e as tarefas que a usavam ficam com o campo vazio.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/custom-fields/{id}?confirm=true` { #delete-custom-field }
+
+Apaga o campo e os valores dele em todas as tarefas. Sem `confirm=true`, `400`.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/tasks/{idOrCode}/custom-fields` { #get-task-custom-fields }
+
+Todos os campos da lista da tarefa, preenchidos ou não:
+
+```json
+[ { "fieldId": "...", "name": "Região", "type": "Select", "required": true, "value": "<id da opção>", "optionLabel": "Sul" },
+  { "fieldId": "...", "name": "Valor", "type": "Number", "required": false, "value": null, "optionLabel": null } ]
+```
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/tasks/{idOrCode}/custom-fields` { #patch-task-custom-fields }
+
+Só os campos informados mudam; `null` ou `""` limpa (campo obrigatório não pode ser limpo).
+
+| Tipo | Formato do valor |
+|---|---|
+| `Text` | Texto, até 2.000 caracteres |
+| `Number` | Ponto decimal, sem separador de milhar: `1250.50` |
+| `Date` | `yyyy-MM-dd` |
+| `Select` | O `id` da opção ou o rótulo (sem diferença de maiúsculas) |
+
+```bash
+curl -s -X PATCH $NEXUS/api/v1/tasks/TASK-12/custom-fields \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{ "values": { "<id do campo Valor>": "1250.50", "<id do campo Região>": "Sul" } }'
+```
+
+Os erros vêm por campo, com o id do campo como chave. A tarefa ganha `updatedAtUtc` novo.
+
+## Sprints
+
+A sprint é **da lista**. Qualquer chave de leitura e escrita planeja, como no backlog, onde
+qualquer membro cria sprint e arrasta tarefas.
+
+Ciclo de vida: `Planned` → `Active` → `Completed`. Só uma sprint ativa por lista.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/lists/{id}/sprints` { #get-sprints }
+
+As planejadas e a ativa; `?includeCompleted=true` traz as encerradas.
+
+```json
+[ { "id": "...", "listId": "...", "name": "Sprint 12", "goal": "Fechar o módulo de pedidos",
+    "startDate": "2026-12-14", "endDate": "2026-12-28", "status": "Active",
+    "createdAtUtc": "...", "startedAtUtc": "...", "completedAtUtc": null } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/lists/{id}/sprints` { #post-sprints }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 200 caracteres |
+| `startDate`, `endDate` | sim | `yyyy-MM-dd`; término depois do início |
+| `goal` | não | Até 1.000 caracteres |
+
+A sprint nasce `Planned`.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/sprints/{id}` { #patch-sprint }
+
+Mesmos campos, opcionais; `goal: ""` limpa. Sprint encerrada não é editada (`400`).
+
+### <span class="nx-verb nx-verb--post">POST</span> `/sprints/{id}/start` { #start-sprint }
+
+Só sprint `Planned`. Se a lista já tem uma ativa, `400`. Grava o ponto zero do burndown.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/sprints/{id}/complete` { #complete-sprint }
+
+Só a ativa. As tarefas que não estão numa coluna `Done` voltam ao backlog; as concluídas ficam
+na sprint, para o histórico.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/sprints/{id}?confirm=true` { #delete-sprint }
+
+Sprint planejada ou encerrada (a ativa, encerre antes). As tarefas dela voltam ao backlog e o
+burndown é apagado.
+
+### <span class="nx-verb nx-verb--put">PUT</span> `/tasks/{idOrCode}/sprint` { #put-task-sprint }
+
+```json
+{ "sprintId": "..." }
+```
+
+Uma sprint não encerrada da lista da tarefa; `null` devolve ao backlog. A tarefa entra no fim e
+ganha `updatedAtUtc` novo. Resposta: `{ "taskId", "code", "sprintId" }`.
+
+## Documentos
+
+Os documentos do workspace: páginas de texto, planilhas e arquivos importados. Pela API, o
+texto entra e sai como **texto puro**, uma linha por parágrafo; a formatação feita na tela
+(negrito, listas, títulos) não vem na leitura e é substituída numa gravação de `content`.
+
+A gravação passa pelo mesmo mecanismo da edição colaborativa: quem está com o documento aberto
+na tela recebe a mudança na hora, sem recarregar.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/docs` { #get-docs }
+
+```json
+[ { "id": "...", "title": "Ata da reunião", "type": "Text", "createdBy": { "id": "...", "name": "Ana Souza", "email": "..." },
+    "createdAtUtc": "...", "updatedAtUtc": "..." } ]
+```
+
+`type`: `Text`, `Spreadsheet` ou `File`. Até 500, do alterado mais recentemente para o mais antigo.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/docs/{id}` { #get-doc }
+
+Os mesmos campos, mais `content` (texto puro; `null` em planilhas e arquivos), `fileName` e
+`fileSizeBytes` (só arquivos) e `revision` (quantas alterações a página já teve).
+
+### <span class="nx-verb nx-verb--post">POST</span> `/docs` { #post-docs }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `title` | sim | Até 200 caracteres |
+| `content` | não | Texto puro, até 200.000 caracteres |
+
+Cria uma página de texto, em nome de quem gerou a chave.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/docs/{id}` { #patch-doc }
+
+`title` em qualquer documento. `content` só em página de texto, e **substitui o texto inteiro**:
+leia com `GET` antes e mande o texto completo. Se alguém editar na tela ao mesmo tempo, a
+alteração da API entra depois da dela, como uma edição a mais.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/docs/{id}?confirm=true` { #delete-doc }
+
+Exclusão definitiva. A chave exclui os documentos de quem a gerou; os de outras pessoas, só se
+quem gerou a chave for Owner ou Admin (`403` nos outros casos). Mensagens de chat que citavam o
+documento perdem o link.
+
+## Webhooks
+
+O mesmo cadastro da aba **Configurações → Integrações**, para montar uma integração sem abrir a
+tela. Como lá, tudo é de Owner ou Admin, **inclusive listar** (a lista mostra para onde os dados
+do workspace vão): chave de leitura e escrita gerada por quem ainda é Owner ou Admin. O que cada
+evento traz e como validar a assinatura está em [Webhooks de saída](webhooks.md).
+
+### <span class="nx-verb nx-verb--get">GET</span> `/webhooks` { #get-webhooks }
+
+```json
+[ { "id": "...", "name": "ERP", "url": "https://erp.acme.com.br/nexus", "events": ["task.created", "task.deleted"],
+    "isActive": true, "pausedAtUtc": null, "consecutiveFailures": 0, "createdAtUtc": "...", "lastDeliveryAtUtc": "..." } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/webhooks` { #post-webhooks }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `name` | sim | Até 80 caracteres |
+| `url` | sim | `https`, endereço público (nada de `localhost` ou rede interna), até 500 caracteres |
+| `events` | sim | Pelo menos um: `task.created`, `task.updated`, `task.status_changed`, `task.assignee_changed`, `task.deleted`, `task.restored`, `comment.created`, `comment.updated`, `comment.deleted` |
+
+=== "Resposta 201"
+
+    ```json
+    { "webhook": { "id": "...", "name": "ERP", "...": "..." }, "secret": "whsec_..." }
+    ```
+
+    **O `secret` só aparece nesta resposta.** Guarde no sistema que recebe; o Nexus guarda cifrado e
+    não mostra de novo.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | Cadastrado |
+| <span class="nx-status nx-status--client">400</span> | Nome, URL ou eventos inválidos (`errors[""]` ou `errors.events`) |
+| <span class="nx-status nx-status--client">403</span> | Chave sem poder de Owner/Admin |
+| <span class="nx-status nx-status--client">409</span> | O workspace já tem 10 webhooks |
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/webhooks/{id}` { #patch-webhook }
+
+```json
+{ "isActive": false }
+```
+
+`false` pausa; `true` reativa e zera as falhas seguidas (o Nexus pausa sozinho depois de 50).
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/webhooks/{id}?confirm=true` { #delete-webhook }
+
+Exclui o webhook; as entregas pendentes não saem mais. Para só parar por um tempo, prefira o
+`PATCH` com `isActive: false`.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/webhooks/{id}/deliveries` { #get-webhook-deliveries }
+
+As 20 entregas mais recentes: `eventType`, `status` (`Pending`, `Delivered`, `Failed`), `attempts`,
+`responseStatusCode` e o começo da resposta em `responseSummary`.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/webhooks/{id}/test` { #post-webhook-test }
+
+Enfileira um evento `ping`. Resposta `202`; o resultado aparece em `/deliveries` em alguns segundos.
+
+## Anexos
+
+### <span class="nx-verb nx-verb--get">GET</span> `/tasks/{idOrCode}/attachments` { #get-attachments }
+
+```json
+[ { "id": "...", "taskId": "...", "fileName": "nota-fiscal.pdf", "contentType": "application/pdf", "sizeBytes": 183044,
+    "uploadedBy": { "id": "...", "name": "Ana Souza", "email": "..." }, "uploadedAtUtc": "...",
+    "contentUrl": "/api/v1/attachments/.../content" } ]
+```
+
+### <span class="nx-verb nx-verb--post">POST</span> `/tasks/{idOrCode}/attachments` { #post-attachments }
+
+`multipart/form-data`, com o arquivo no campo `file`. O anexo fica em nome de quem gerou a chave.
+
+```bash
+curl -s -X POST $NEXUS/api/v1/tasks/TASK-12/attachments \
+  -H "Authorization: Bearer $KEY" \
+  -F "file=@nota-fiscal.pdf;type=application/pdf"
+```
+
+| Regra | |
+|---|---|
+| Tamanho | Conforme o plano: Pro 25 MB, Business 100 MB (configuráveis no self-hosted). Pela tela, 10 MB |
+| Tipos | PNG, JPEG, WebP, GIF, PDF, texto, CSV, Word, Excel e ZIP |
+| Conteúdo | Os primeiros bytes precisam bater com o tipo declarado: um `.exe` renomeado para `.pdf` é recusado |
+| Quantidade | Até 100 anexos por tarefa |
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | O anexo criado |
+| <span class="nx-status nx-status--client">400</span> | Sem arquivo, tipo não permitido ou conteúdo que não bate com o tipo (`errors.file`) |
+| <span class="nx-status nx-status--client">404</span> | Tarefa não existe neste workspace |
+| <span class="nx-status nx-status--client">413</span> | Passa do limite do plano; `detail` diz qual é |
+
+### <span class="nx-verb nx-verb--get">GET</span> `/attachments/{id}/content` { #get-attachment-content }
+
+O arquivo, sempre como download (`Content-Disposition: attachment`), com o tipo e o nome originais.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/attachments/{id}?confirm=true` { #delete-attachment }
+
+O arquivo é apagado de vez. A chave exclui os anexos enviados por quem a gerou; os de outras
+pessoas, só se quem gerou a chave for Owner ou Admin (`403` nos outros casos).
+
+## Membros e convites
+
+Tudo aqui é de Owner ou Admin, e com regras **mais estreitas que as da tela**, para que uma chave
+vazada não consiga tomar o workspace:
+
+- convite e troca de papel só para `Member` ou `Admin`; nunca `Owner`;
+- o papel de um Owner não muda, e um Owner não é removido, pela API (isso continua na tela);
+- a chave não remove quem a gerou.
+
+A lista de membros é a de sempre, em [`GET /members`](#get-members). Tudo vai para o log de
+auditoria com a chave como autora.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/invites` { #get-invites }
+
+```json
+[ { "id": "...", "email": "nova@acme.com.br", "role": "Member", "createdAtUtc": "...", "expiresAtUtc": "...", "expired": false } ]
+```
+
+Inclui os expirados, que podem ser reenviados convidando o mesmo e-mail de novo.
+
+### <span class="nx-verb nx-verb--post">POST</span> `/invites` { #post-invites }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `email` | sim | E-mail de quem vai entrar |
+| `role` | não | `Member` (padrão) ou `Admin` |
+
+O Nexus manda o e-mail com o link de aceite (válido por 7 dias); **ninguém entra sem aceitar**.
+Convidar de novo um e-mail com convite pendente reenvia o mesmo convite.
+
+=== "Resposta 201"
+
+    ```json
+    { "invite": { "id": "...", "email": "nova@acme.com.br", "role": "Member", "...": "..." }, "emailSent": true }
+    ```
+
+    `emailSent: false` quer dizer que o convite foi gravado mas o e-mail não saiu: avise a pessoa
+    por outro canal.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | Convite enviado |
+| <span class="nx-status nx-status--client">400</span> | E-mail inválido, a pessoa já é membro, ou `role: Owner` |
+| <span class="nx-status nx-status--client">403</span> | Chave sem poder de Owner/Admin |
+| <span class="nx-status nx-status--client">409</span> | O plano não tem mais lugar (convites pendentes contam) |
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/invites/{id}` { #delete-invite }
+
+Cancela um convite pendente; o link enviado deixa de funcionar.
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/members/{userId}` { #patch-member }
+
+```json
+{ "role": "Admin" }
+```
+
+`Member` ou `Admin`. O `userId` é o `id` de [`/members`](#get-members). Num Owner, `403`.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/members/{userId}?confirm=true` { #delete-member }
+
+A pessoa perde o acesso ao workspace; as tarefas atribuídas a ela continuam existindo. Owners e
+quem gerou a chave não são removidos pela API (`403`).
+
 ## Tarefas
 
 ### <span class="nx-verb nx-verb--get">GET</span> `/tasks` { #get-tasks }
@@ -581,6 +948,20 @@ obrigatório.
 | <span class="nx-status nx-status--client">400</span> | Sem `userId`, horas ou data fora da regra, tarefa, atividade ou contrato de outro workspace, contrato travado ou encerrado, ou contrato não escolhido quando há mais de um ativo. A mensagem vem em `errors[""]` |
 | <span class="nx-status nx-status--client">403</span> | A pessoa não é membro do workspace |
 
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/time-entries/{id}` { #patch-time-entry }
+
+Os mesmos campos do `POST` (menos `userId`), todos opcionais: o que não vier fica como está.
+`taskId`, `activityId` e `contractId` com o Guid vazio (`00000000-0000-0000-0000-000000000000`)
+desvinculam. As regras de data, horas e contrato são as do `POST`.
+
+A chave edita os lançamentos de quem a gerou; os de outras pessoas, só se quem gerou a chave for
+Owner ou Admin (`403` nos outros casos).
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/time-entries/{id}?confirm=true` { #delete-time-entry }
+
+Mesma regra do `PATCH`. A exclusão das horas de outra pessoa vai para o log de auditoria, com a
+chave como autora.
+
 ## Check-in semanal
 
 ### <span class="nx-verb nx-verb--get">GET</span> `/checkins` { #get-checkins }
@@ -712,6 +1093,15 @@ curl -s -X DELETE $NEXUS/api/v1/comments/$ID -H "Authorization: Bearer $KEY"
 | <span class="nx-status nx-status--client">403</span> | O comentário é de outra pessoa |
 | <span class="nx-status nx-status--client">404</span> | Comentário não existe neste workspace |
 
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/checkins/{id}` { #patch-checkin }
+
+`perception`, `finished`, `inProgress`, `nextSteps` e `observations`, todos opcionais; a semana não
+muda. Só Owner ou Admin, como na tela de check-in. As regras são as do `POST`.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/checkins/{id}?confirm=true` { #delete-checkin }
+
+Só Owner ou Admin. Vai para o log de auditoria.
+
 ## Objetos
 
 ### Tarefa
@@ -834,6 +1224,12 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Regras de transição por lista | 500 |
 | Etiquetas por lista / por tarefa | 100 / 20 |
 | Nome da etiqueta | 50 caracteres |
+| Campos por lista / opções por campo | 50 / 100 |
+| Valor de campo personalizado | 2.000 caracteres |
+| Nome / meta da sprint | 200 / 1.000 caracteres |
+| Título / texto de documento | 200 / 200.000 caracteres |
+| Webhooks por workspace | 10 |
+| Anexo pela API | Pro 25 MB, Business 100 MB; até 100 por tarefa |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
 | Comentário | 4.000 caracteres |

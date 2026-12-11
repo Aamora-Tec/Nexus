@@ -121,6 +121,13 @@ public class WorkspacePlanService(
     /// Whether the workspace may use the integration API and webhooks (#74). Same rule as the
     /// other paid features: only enforced when Plans:EnforceLimits is on.
     /// </summary>
+    /// <summary>
+    /// O plano que vale para limites de uso (tamanho de anexo, por exemplo). Com os limites de plano
+    /// desligados (self-hosted, desenvolvimento), vale o maior, como já vale para as outras regras.
+    /// </summary>
+    public async Task<WorkspacePlan> PlanForLimitsAsync(Guid workspaceId, CancellationToken cancellationToken = default) =>
+        enforceLimits ? (await GetAsync(workspaceId, cancellationToken)).EffectivePlan : WorkspacePlan.Business;
+
     public async Task<bool> HasApiAccessAsync(Guid workspaceId, CancellationToken cancellationToken = default)
     {
         if (!enforceLimits)

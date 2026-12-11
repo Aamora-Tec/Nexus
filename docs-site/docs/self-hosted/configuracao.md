@@ -78,6 +78,7 @@ Passo a passo: [Active Directory](active-directory.md).
 | `NOTIFICATION_RETENTION_DAYS` | 180 | Retenção das notificações |
 | `WEBHOOK_DELIVERY_RETENTION_DAYS` | 30 | Retenção das entregas de webhook |
 | `TRASH_RETENTION_DAYS` | 30 | Dias que a tarefa excluída fica na lixeira antes de ser apagada de vez |
+| `ATTACHMENT_MAX_MB_STARTER`, `ATTACHMENT_MAX_MB_PRO`, `ATTACHMENT_MAX_MB_BUSINESS` | 10, 25, 100 | Tamanho máximo de anexo enviado pela API, por plano. Com os limites de plano desligados, vale o do Business. Acima de 100, suba também o `client_max_body_size` do proxy |
 | `COMMERCIAL_CONTACT_RETENTION_DAYS` | 365 | Retenção dos contatos do formulário comercial |
 | `Logging__LogLevel__Default` | `Warning` | Nível de log; `Information` para investigar |
 
@@ -170,6 +171,7 @@ services:
       # NOTIFICATION_RETENTION_DAYS: "180"
       # WEBHOOK_DELIVERY_RETENTION_DAYS: "30"
       # TRASH_RETENTION_DAYS: "30"
+      # ATTACHMENT_MAX_MB_BUSINESS: "100"           # anexo pela API; o proxy precisa aceitar o mesmo
       # COMMERCIAL_CONTACT_RETENTION_DAYS: "365"
       # Webhooks só para https e endereços públicos; true apenas em laboratório.
       # Webhooks__AllowInsecureUrls: "false"

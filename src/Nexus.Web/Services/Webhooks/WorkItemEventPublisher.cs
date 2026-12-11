@@ -234,7 +234,7 @@ public class WorkItemEventPublisher(WebhookService webhooks, IConfiguration? con
 
     private static IEnumerable<WebhookEvents> Singles(WebhookEvents flags)
     {
-        foreach (var single in new[] { WebhookEvents.TaskCreated, WebhookEvents.TaskUpdated, WebhookEvents.TaskStatusChanged, WebhookEvents.TaskAssigneeChanged, WebhookEvents.CommentCreated, WebhookEvents.CommentUpdated, WebhookEvents.CommentDeleted, WebhookEvents.TaskDeleted, WebhookEvents.TaskRestored })
+        foreach (var single in WebhookEventNames.Singles)
         {
             if ((flags & single) == single)
             {

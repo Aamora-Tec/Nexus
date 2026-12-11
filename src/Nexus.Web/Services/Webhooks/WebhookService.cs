@@ -106,7 +106,7 @@ public class WebhookService(
         return b.Length == 4 && (b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || b[0] == 127);
     }
 
-    public async Task<WebhookCreateResult> CreateAsync(Guid workspaceId, string? name, string? url, WebhookEvents events, string? createdByUserId, CancellationToken ct = default)
+    public async Task<WebhookCreateResult> CreateAsync(Guid workspaceId, string? name, string? url, WebhookEvents events, string? createdByUserId, CancellationToken ct = default, Guid? actorApiKeyId = null)
     {
         name = name?.Trim() ?? "";
         if (name.Length is 0 or > WorkspaceWebhook.MaxNameLength)
@@ -151,7 +151,7 @@ public class WebhookService(
         db.WorkspaceWebhooks.Add(webhook);
         await db.SaveChangesAsync(ct);
 
-        await audit.LogAsync(createdByUserId, AuditAction.WorkspaceWebhookCreated, webhook.Id.ToString(), $"{name} ({webhook.Url}) no workspace {workspaceId}", ct);
+        await audit.LogAsync(createdByUserId, AuditAction.WorkspaceWebhookCreated, webhook.Id.ToString(), $"{name} ({webhook.Url}) no workspace {workspaceId}", ct, actorApiKeyId);
         return new WebhookCreateResult(WebhookCreateStatus.Created, webhook, secret);
     }
 
@@ -186,7 +186,7 @@ public class WebhookService(
         return true;
     }
 
-    public async Task<bool> DeleteAsync(Guid workspaceId, Guid webhookId, string? actorUserId, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(Guid workspaceId, Guid webhookId, string? actorUserId, CancellationToken ct = default, Guid? actorApiKeyId = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var webhook = await db.WorkspaceWebhooks.FirstOrDefaultAsync(w => w.Id == webhookId && w.WorkspaceId == workspaceId, ct);
@@ -197,7 +197,7 @@ public class WebhookService(
 
         db.WorkspaceWebhooks.Remove(webhook);
         await db.SaveChangesAsync(ct);
-        await audit.LogAsync(actorUserId, AuditAction.WorkspaceWebhookDeleted, webhook.Id.ToString(), $"{webhook.Name} ({webhook.Url}) no workspace {workspaceId}", ct);
+        await audit.LogAsync(actorUserId, AuditAction.WorkspaceWebhookDeleted, webhook.Id.ToString(), $"{webhook.Name} ({webhook.Url}) no workspace {workspaceId}", ct, actorApiKeyId);
         return true;
     }
 

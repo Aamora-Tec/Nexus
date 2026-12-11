@@ -55,7 +55,7 @@ public class LabelServiceTests
 
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory) =>
         new(factory, Tasks(factory), new CheckinService(factory), new CommentService(factory), new TrashService(factory),
-            new SpaceService(factory), new ListService(factory), new LabelService(factory), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
+            new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory), new SprintService(factory, new WorkItemQueryService(factory)), TestDocs.Service(factory), WebhookServiceTests.Service(factory), TestAttachments.Service(factory), TestMembers.Service(factory), TestTime.Service(factory), new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     [Fact]
     public async Task Create_Update_Delete_ValidatingFields()
