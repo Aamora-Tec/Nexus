@@ -28,6 +28,8 @@
 | `task.assignee_changed` | Mudou o responsável | `assignee` anterior (ou `null`) |
 | `task.updated` | Mudou título, descrição, tipo, prioridade, datas ou referência externa | só os campos que mudaram, com o valor anterior |
 | `comment.created` | Comentário novo na tarefa | nada; o comentário vem em `comment` |
+| `comment.updated` | Comentário editado (API ou MCP) | `content` anterior; o texto novo vem em `comment` |
+| `comment.deleted` | Comentário excluído (API ou MCP) | nada; `comment` traz o comentário como estava |
 | `ping` | Botão "Enviar teste" | nada |
 
 Uma mesma edição pode gerar mais de um evento: mover para "Feito" e trocar o responsável na

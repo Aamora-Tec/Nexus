@@ -12,4 +12,7 @@ public class WorkItemComment
 
     public string Content { get; set; } = "";
     public DateTime CreatedAtUtc { get; set; }
+    public DateTime? UpdatedAtUtc { get; set; }
+
+    public const int MaxContentLength = 4000;
 }

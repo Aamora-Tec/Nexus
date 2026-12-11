@@ -74,6 +74,7 @@ public static class IntegrationApiEndpoints
 
         api.MapCheckins();
         api.MapTimeEntries();
+        api.MapComments();
 
         return app;
     }

@@ -28,8 +28,12 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--post">POST</span> | [`/time-entries`](#post-time-entries) | Registra horas de um membro |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/checkins`](#get-checkins) | Lista os check-ins semanais |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/checkins`](#post-checkins) | Registra ou atualiza o check-in de uma semana |
+| <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/comments`](#get-comments) | Comentários de uma tarefa |
+| <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/comments`](#post-comments) | Comenta numa tarefa |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/comments/{id}`](#patch-comment) | Edita um comentário |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/comments/{id}`](#delete-comment) | Exclui um comentário |
 
-As rotas `POST` e `PATCH` exigem uma chave de **leitura e escrita**. Com uma chave só de leitura,
+As rotas `POST`, `PATCH` e `DELETE` exigem uma chave de **leitura e escrita**. Com uma chave só de leitura,
 respondem `403`.
 
 ## Workspace, listas e membros
@@ -355,6 +359,85 @@ ele é atualizado, como na tela.
 | <span class="nx-status nx-status--ok">200</span> | Check-in da semana atualizado |
 | <span class="nx-status nx-status--client">400</span> | Semana futura, percepção inválida, texto acima do limite ou nenhum dos três campos principais preenchido. A mensagem vem em `errors[""]` |
 
+## Comentários
+
+Pela API, o comentário fica em nome de quem gerou a chave. Editar e excluir valem só para
+comentários dessa mesma conta: o comentário de outra pessoa responde `403`.
+
+### <span class="nx-verb nx-verb--get">GET</span> `/tasks/{idOrCode}/comments` { #get-comments }
+
+Os comentários da tarefa, do mais antigo para o mais recente. Paginado com `page` e `pageSize`
+(até 100, padrão 50), como `/tasks`.
+
+=== "Requisição"
+
+    ```bash
+    curl -s "$NEXUS/api/v1/tasks/TASK-12/comments?pageSize=100" -H "Authorization: Bearer $KEY"
+    ```
+
+=== "Resposta 200"
+
+    ```json
+    { "items": [ { "id": "...", "taskId": "...", "content": "Cliente ligou", "author": { "id": "...", "name": "Ana Souza", "email": "ana@acme.com.br" }, "createdAtUtc": "2026-12-10T13:00:00Z", "updatedAtUtc": null } ],
+      "page": 1, "pageSize": 100, "total": 1 }
+    ```
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">200</span> | Página de [Comentário](#comentario) |
+| <span class="nx-status nx-status--client">404</span> | Tarefa não existe neste workspace |
+
+### <span class="nx-verb nx-verb--post">POST</span> `/tasks/{idOrCode}/comments` { #post-comments }
+
+| Campo | Obrigatório | Regras |
+|---|---|---|
+| `content` | sim | Texto do comentário, até 4.000 caracteres |
+
+=== "Requisição"
+
+    ```bash
+    curl -s -X POST $NEXUS/api/v1/tasks/TASK-12/comments \
+      -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+      -d '{ "content": "Pedido faturado no ERP." }'
+    ```
+
+=== "Resposta 201"
+
+    O [Comentário](#comentario) criado. Dispara o webhook `comment.created`.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">201</span> | Comentário criado |
+| <span class="nx-status nx-status--client">400</span> | `content` vazio ou acima do limite, em `errors.content` |
+| <span class="nx-status nx-status--client">404</span> | Tarefa não existe neste workspace |
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/comments/{id}` { #patch-comment }
+
+Troca o texto. Mesmo corpo do `POST`. Dispara `comment.updated`, com o texto anterior em
+`previous.content`.
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">200</span> | O [Comentário](#comentario) editado, com `updatedAtUtc` preenchido |
+| <span class="nx-status nx-status--client">400</span> | `content` vazio ou acima do limite |
+| <span class="nx-status nx-status--client">403</span> | O comentário é de outra pessoa |
+| <span class="nx-status nx-status--client">404</span> | Comentário não existe neste workspace |
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/comments/{id}` { #delete-comment }
+
+Exclui o comentário de vez; não há lixeira de comentários. Dispara `comment.deleted`, com o
+comentário como estava.
+
+```bash
+curl -s -X DELETE $NEXUS/api/v1/comments/$ID -H "Authorization: Bearer $KEY"
+```
+
+| Resposta | |
+|---|---|
+| <span class="nx-status nx-status--ok">204</span> | Excluído |
+| <span class="nx-status nx-status--client">403</span> | O comentário é de outra pessoa |
+| <span class="nx-status nx-status--client">404</span> | Comentário não existe neste workspace |
+
 ## Objetos
 
 ### Tarefa
@@ -444,6 +527,15 @@ ele é atualizado, como na tela.
 | `perception` | `OnTrack` `Frozen` `OffTrack` `AtRisk` | Na tela: No planejado, Congelado, Fora do planejado, Sob risco |
 | `authorName` | texto ou `null` | Quem registrou; pela API, quem gerou a chave |
 
+### Comentário { #comentario }
+
+| Campo | Tipo | Observação |
+|---|---|---|
+| `taskId` | id | A tarefa comentada |
+| `content` | texto | Até 4.000 caracteres |
+| `author` | pessoa ou `null` | Quem escreveu; `null` se a conta foi removida |
+| `updatedAtUtc` | data ou `null` | Preenchido quando o comentário foi editado |
+
 ### Erro de validação (`400`) { #erro-de-validacao }
 
 `application/problem+json` com `errors`: objeto cujo nome é o campo em camelCase (`title`,
@@ -464,3 +556,4 @@ check-in, a regra violada vem com o nome vazio (`errors[""]`).
 | Nome da chave | 80 caracteres |
 | Horas por lançamento | até 24 |
 | Texto de cada campo do check-in | 4.000 caracteres |
+| Comentário | 4.000 caracteres |

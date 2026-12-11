@@ -31,6 +31,13 @@ disparam normalmente.
 | `get_task` | Uma tarefa pelo id ou pelo código (`TASK-12`) | não |
 | `create_task` | Cria uma tarefa; `externalReference` evita duplicar | sim |
 | `update_task` | Atualiza campos; mudança de status respeita o fluxo da lista | sim |
+| `list_checkins` | Check-ins semanais, do mais recente para o mais antigo | não |
+| `draft_checkin` | Rascunho do check-in da semana a partir do quadro | não |
+| `post_checkin` | Registra ou atualiza o check-in da semana | sim |
+| `list_comments` | Comentários de uma tarefa, do mais antigo para o mais recente | não |
+| `create_comment` | Comenta numa tarefa, em nome de quem gerou a chave | sim |
+| `update_comment` | Edita um comentário de quem gerou a chave | sim |
+| `delete_comment` | Exclui de vez um comentário de quem gerou a chave | sim |
 
 As regras são as da API: lista do workspace, status da lista, responsável membro, datas em ordem,
 transição permitida. Um erro vira uma mensagem para o modelo ("assigneeId: O responsável precisa
