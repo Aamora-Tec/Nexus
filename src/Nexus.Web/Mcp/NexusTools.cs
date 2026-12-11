@@ -23,6 +23,7 @@ public sealed class NexusTools(
     TrashService trash,
     SpaceService spaces,
     ListService lists,
+    LabelService labels,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -383,6 +384,95 @@ public sealed class NexusTools(
         {
             StructureOutcomeStatus.Ok => ListEndpoints.ToResponse(outcome.Value!),
             StructureOutcomeStatus.NotFound => throw new McpException("Lista não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "list_labels"), Description("Etiquetas de uma lista. A etiqueta pertence à lista e só vale para as tarefas dela.")]
+    public async Task<IReadOnlyList<LabelResponse>> ListLabels(ClaimsPrincipal user, [Description("Id da lista.")] Guid listId, CancellationToken ct = default)
+    {
+        var result = await labels.ListAsync(WorkspaceOf(user), listId, ct) ?? throw new McpException("Lista não encontrada neste workspace.");
+        return LabelEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "create_label"), Description("Cria uma etiqueta numa lista. Só Owner/Admin.")]
+    public async Task<LabelResponse> CreateLabel(
+        ClaimsPrincipal user,
+        [Description("Id da lista.")] Guid listId,
+        [Description("Nome, até 50 caracteres.")] string name,
+        [Description("Cor #RRGGBB.")] string color,
+        [Description("Quando usar a etiqueta, até 200 caracteres.")] string? description = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await labels.CreateAsync(workspaceId, listId, new LabelInput(name, color, description), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => LabelEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Lista não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "update_label"), Description("Edita uma etiqueta. Só Owner/Admin. Só o que for informado muda; description vazia limpa.")]
+    public async Task<LabelResponse> UpdateLabel(
+        ClaimsPrincipal user,
+        [Description("Id da etiqueta.")] Guid labelId,
+        [Description("Novo nome.")] string? name = null,
+        [Description("Nova cor #RRGGBB.")] string? color = null,
+        [Description("Nova descrição; vazio limpa.")] string? description = null,
+        [Description("Nova posição.")] int? sortOrder = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var outcome = await labels.UpdateAsync(workspaceId, labelId, new LabelInput(name, color, description, sortOrder), ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => LabelEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException("Etiqueta não encontrada neste workspace."),
+            _ => throw new McpException(outcome.ErrorText),
+        };
+    }
+
+    [McpServerTool(Name = "delete_label"), Description("Exclui uma etiqueta e a tira de todas as tarefas. Só Owner/Admin e com confirm=true. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteLabel(
+        ClaimsPrincipal user,
+        [Description("Id da etiqueta.")] Guid labelId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        var outcome = await labels.DeleteAsync(workspaceId, labelId, ct);
+        return outcome.Status == StructureOutcomeStatus.Ok
+            ? $"Etiqueta \"{outcome.Value!.Name}\" excluída; saiu de {outcome.ActiveTasks} tarefa(s)."
+            : throw new McpException("Etiqueta não encontrada neste workspace.");
+    }
+
+    [McpServerTool(Name = "get_task_labels"), Description("Etiquetas de uma tarefa (id ou código TASK-12).")]
+    public async Task<IReadOnlyList<LabelResponse>> GetTaskLabels(ClaimsPrincipal user, [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode, CancellationToken ct = default)
+    {
+        var result = await labels.GetTaskLabelsAsync(WorkspaceOf(user), idOrCode, ct) ?? throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace.");
+        return LabelEndpoints.ToResponse(result);
+    }
+
+    [McpServerTool(Name = "set_task_labels"), Description("Troca as etiquetas de uma tarefa pelas informadas (todas da lista da tarefa; veja list_labels). Lista vazia tira todas. Exige chave de leitura e escrita.")]
+    public async Task<IReadOnlyList<LabelResponse>> SetTaskLabels(
+        ClaimsPrincipal user,
+        [Description("Id (GUID) ou código, como TASK-12.")] string idOrCode,
+        [Description("Ids das etiquetas que a tarefa deve ter.")] IReadOnlyList<Guid> labelIds,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var outcome = await labels.SetTaskLabelsAsync(WorkspaceOf(user), idOrCode, labelIds, ct);
+        return outcome.Status switch
+        {
+            StructureOutcomeStatus.Ok => LabelEndpoints.ToResponse(outcome.Value!),
+            StructureOutcomeStatus.NotFound => throw new McpException($"Nenhuma tarefa \"{idOrCode}\" neste workspace."),
             _ => throw new McpException(outcome.ErrorText),
         };
     }

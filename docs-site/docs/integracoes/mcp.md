@@ -42,6 +42,12 @@ disparam normalmente.
 | `delete_status` | Exclui uma coluna sem tarefas ativas | sim |
 | `list_transitions` | Regras de transição de uma lista | não |
 | `set_transitions` | Troca todas as regras de transição (Owner/Admin) | sim |
+| `list_labels` | Etiquetas de uma lista | não |
+| `create_label` | Cria uma etiqueta (Owner/Admin) | sim |
+| `update_label` | Edita uma etiqueta (Owner/Admin) | sim |
+| `delete_label` | Exclui uma etiqueta e a tira das tarefas; exige `confirm: true` (Owner/Admin) | sim |
+| `get_task_labels` | Etiquetas de uma tarefa | não |
+| `set_task_labels` | Troca as etiquetas de uma tarefa | sim |
 | `delete_task` | Manda a tarefa para a lixeira; exige `confirm: true` | sim |
 | `list_trash` | Tarefas na lixeira, com quem excluiu e quando serão apagadas de vez | não |
 | `restore_task` | Tira uma tarefa da lixeira | sim |
