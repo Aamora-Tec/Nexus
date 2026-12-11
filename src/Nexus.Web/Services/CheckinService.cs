@@ -26,7 +26,7 @@ public sealed record CheckinDraft(string Finished, string InProgress);
 
 // Check-in semanal (#79). Uma semana, um registro: salvar na mesma semana edita em vez de
 // duplicar, que é a regra do ritual. Owner e Admin escrevem; todo membro lê.
-public class CheckinService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null)
+public class CheckinService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null, AuditLogService? audit = null)
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
@@ -58,6 +58,52 @@ public class CheckinService(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
             .Where(c => ids.Contains(c.WorkspaceId))
             .ToListAsync(ct);
         return rows.GroupBy(c => c.WorkspaceId).ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.WeekStartUtc).First());
+    }
+
+    public async Task<WorkspaceCheckin?> GetAsync(Guid workspaceId, Guid checkinId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.WorkspaceCheckins.AsNoTracking().Include(c => c.Author)
+            .FirstOrDefaultAsync(c => c.Id == checkinId && c.WorkspaceId == workspaceId, ct);
+    }
+
+    /// <summary>
+    /// Edita um check-in pelo id. Campos null mantêm o valor; a semana não muda. As regras são as
+    /// de <see cref="SaveAsync"/>.
+    /// </summary>
+    public async Task<CheckinSaveResult> UpdateAsync(
+        Guid workspaceId, Guid checkinId, CheckinPerception? perception, string? finished, string? inProgress, string? nextSteps, string? observations,
+        string? authorId, CancellationToken ct = default)
+    {
+        var current = await GetAsync(workspaceId, checkinId, ct);
+        if (current is null)
+        {
+            return new CheckinSaveResult(CheckinSaveStatus.Invalid, Error: null);
+        }
+
+        return await SaveAsync(workspaceId, new CheckinInput(
+            current.WeekStartUtc, perception ?? current.Perception,
+            finished ?? current.Finished, inProgress ?? current.InProgress, nextSteps ?? current.NextSteps, observations ?? current.Observations),
+            authorId, ct);
+    }
+
+    public async Task<bool> DeleteAsync(Guid workspaceId, Guid checkinId, string? actorUserId, Guid? actorApiKeyId = null, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var checkin = await db.WorkspaceCheckins.FirstOrDefaultAsync(c => c.Id == checkinId && c.WorkspaceId == workspaceId, ct);
+        if (checkin is null)
+        {
+            return false;
+        }
+
+        db.WorkspaceCheckins.Remove(checkin);
+        await db.SaveChangesAsync(ct);
+        if (audit is not null)
+        {
+            await audit.LogAsync(actorUserId, AuditAction.CheckinDeleted, checkin.Id.ToString(), $"semana de {checkin.WeekStartUtc:yyyy-MM-dd}, workspace {workspaceId}", ct, actorApiKeyId);
+        }
+
+        return true;
     }
 
     public async Task<CheckinSaveResult> SaveAsync(Guid workspaceId, CheckinInput input, string? authorId, CancellationToken ct = default)

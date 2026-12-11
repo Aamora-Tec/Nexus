@@ -30,6 +30,7 @@ public sealed class NexusTools(
     Services.Webhooks.WebhookService webhooks,
     AttachmentService attachments,
     MemberService members,
+    Services.TimeTracking.TimeTrackingService time,
     IntegrationAdminGuard admin,
     IConfiguration configuration)
 {
@@ -915,6 +916,119 @@ public sealed class NexusTools(
             StructureOutcomeStatus.NotFound => throw new McpException("Membro não encontrado neste workspace."),
             _ => throw new McpException(outcome.ErrorText),
         };
+    }
+
+    [McpServerTool(Name = "list_time_entries"), Description("Lançamentos de horas do workspace num período (from/to, padrão: mês atual), opcionalmente de uma pessoa.")]
+    public async Task<IReadOnlyList<TimeEntryResponse>> ListTimeEntries(
+        ClaimsPrincipal user,
+        [Description("Início do período (yyyy-MM-dd).")] DateTime? from = null,
+        [Description("Fim do período (yyyy-MM-dd).")] DateTime? to = null,
+        [Description("Id da pessoa (veja list_members); omita para todas.")] string? userId = null,
+        CancellationToken ct = default)
+    {
+        var today = DateTime.UtcNow.Date;
+        var start = from ?? new DateTime(today.Year, today.Month, 1);
+        var end = to ?? start.AddMonths(1).AddDays(-1);
+        return (await time.ListAsync(WorkspaceOf(user), userId, start, end, ct)).Select(TimeEntryEndpoints.ToResponse).ToList();
+    }
+
+    [McpServerTool(Name = "log_time_entry"), Description("Registra horas de um membro. Exige chave de leitura e escrita. Com dois ou mais contratos ativos no workspace, informe contractId.")]
+    public async Task<TimeEntryResponse> LogTimeEntry(
+        ClaimsPrincipal user,
+        [Description("Id de quem trabalhou (veja list_members).")] string userId,
+        [Description("Dia trabalhado (yyyy-MM-dd).")] DateTime date,
+        [Description("Horas, até duas casas decimais (até 24).")] decimal hours,
+        [Description("Id da tarefa, opcional.")] Guid? taskId = null,
+        [Description("Id do contrato, opcional.")] Guid? contractId = null,
+        [Description("O que foi feito.")] string? comment = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        var result = await time.LogAsync(WorkspaceOf(user), userId, new Services.TimeTracking.TimeEntryInput(date, hours, taskId, null, contractId, comment), ct: ct);
+        return result.Status == Services.TimeTracking.TimeEntryStatus.Ok
+            ? TimeEntryEndpoints.ToResponse(result.Entry!)
+            : throw new McpException(result.Error ?? "Lançamento inválido.");
+    }
+
+    [McpServerTool(Name = "update_time_entry"), Description("Edita um lançamento de horas. Exige chave de leitura e escrita; só lançamentos de quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Só o que for informado muda.")]
+    public async Task<TimeEntryResponse> UpdateTimeEntry(
+        ClaimsPrincipal user,
+        [Description("Id do lançamento (veja list_time_entries).")] Guid entryId,
+        [Description("Novo dia (yyyy-MM-dd).")] DateTime? date = null,
+        [Description("Novas horas.")] decimal? hours = null,
+        [Description("Nova tarefa; Guid vazio desvincula.")] Guid? taskId = null,
+        [Description("Novo contrato; Guid vazio desvincula.")] Guid? contractId = null,
+        [Description("Novo comentário.")] string? comment = null,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        WorkspaceOf(user);
+        var result = await TimeEntryEndpoints.UpdateEntryAsync(user, entryId, new TimeEntryUpdateRequest(date, hours, taskId, null, contractId, comment), time, admin, ct);
+        return result.Status switch
+        {
+            Services.TimeTracking.TimeEntryStatus.Ok => TimeEntryEndpoints.ToResponse(result.Entry!),
+            Services.TimeTracking.TimeEntryStatus.NotFound => throw new McpException("Lançamento não encontrado neste workspace."),
+            Services.TimeTracking.TimeEntryStatus.Forbidden => throw new McpException(TimeEntryEndpoints.NotYours),
+            _ => throw new McpException(result.Error ?? "Lançamento inválido."),
+        };
+    }
+
+    [McpServerTool(Name = "delete_time_entry"), Description("Exclui um lançamento de horas. Exige chave de leitura e escrita e confirm=true; só lançamentos de quem gerou a chave, a menos que essa pessoa seja Owner/Admin. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteTimeEntry(
+        ClaimsPrincipal user,
+        [Description("Id do lançamento.")] Guid entryId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        RequireWrite(user);
+        WorkspaceOf(user);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        return await TimeEntryEndpoints.DeleteEntryAsync(user, entryId, time, admin, ct) switch
+        {
+            Services.TimeTracking.TimeEntryStatus.Ok => "Lançamento excluído.",
+            Services.TimeTracking.TimeEntryStatus.Forbidden => throw new McpException(TimeEntryEndpoints.NotYours),
+            _ => throw new McpException("Lançamento não encontrado neste workspace."),
+        };
+    }
+
+    [McpServerTool(Name = "update_checkin"), Description("Edita um check-in pelo id (veja list_checkins). Só Owner/Admin. Só o que for informado muda; a semana não muda.")]
+    public async Task<CheckinResponse> UpdateCheckin(
+        ClaimsPrincipal user,
+        [Description("Id do check-in.")] Guid checkinId,
+        [Description("OnTrack, Frozen, OffTrack ou AtRisk.")] CheckinPerception? perception = null,
+        [Description("O que foi concluído.")] string? finished = null,
+        [Description("O que está em andamento.")] string? inProgress = null,
+        [Description("Próximos passos.")] string? nextSteps = null,
+        [Description("Observações.")] string? observations = null,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        var result = await checkins.UpdateAsync(workspaceId, checkinId, perception, finished, inProgress, nextSteps, observations, user.GetKeyCreatorUserId(), ct);
+        return result.Status is CheckinSaveStatus.Created or CheckinSaveStatus.Updated
+            ? CheckinEndpoints.ToResponse((await checkins.GetAsync(workspaceId, checkinId, ct))!)
+            : throw new McpException(result.Error ?? "Check-in não encontrado neste workspace.");
+    }
+
+    [McpServerTool(Name = "delete_checkin"), Description("Exclui um check-in. Só Owner/Admin e com confirm=true. Confirme com a pessoa antes.")]
+    public async Task<string> DeleteCheckin(
+        ClaimsPrincipal user,
+        [Description("Id do check-in.")] Guid checkinId,
+        [Description("Precisa ser true. Passe true só depois de a pessoa confirmar.")] bool confirm = false,
+        CancellationToken ct = default)
+    {
+        var workspaceId = await RequireAdminAsync(user, ct);
+        if (!confirm)
+        {
+            throw new McpException("Exclusão não confirmada. Confirme com a pessoa e chame de novo com confirm=true.");
+        }
+
+        return await checkins.DeleteAsync(workspaceId, checkinId, user.GetKeyCreatorUserId(), user.GetKeyId(), ct)
+            ? "Check-in excluído."
+            : throw new McpException("Check-in não encontrado neste workspace.");
     }
 
     [McpServerTool(Name = "list_checkins"), Description("Lista os check-ins semanais do workspace, do mais recente para o mais antigo: percepção (OnTrack, Frozen, OffTrack, AtRisk) e os quatro textos.")]

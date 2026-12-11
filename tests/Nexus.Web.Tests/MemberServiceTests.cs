@@ -48,7 +48,7 @@ public class MemberServiceTests
     private static NexusTools Tools(IDbContextFactory<AppDbContext> factory, MemberService members) =>
         new(factory, new WorkItemService(factory, new WorkItemQueryService(factory)), new CheckinService(factory), new CommentService(factory), new TrashService(factory),
             new SpaceService(factory), new ListService(factory), new LabelService(factory), new CustomFieldService(factory),
-            new SprintService(factory, new WorkItemQueryService(factory)), TestDocs.Service(factory), WebhookServiceTests.Service(factory), TestAttachments.Service(factory), members,
+            new SprintService(factory, new WorkItemQueryService(factory)), TestDocs.Service(factory), WebhookServiceTests.Service(factory), TestAttachments.Service(factory), members, TestTime.Service(factory),
             new IntegrationAdminGuard(factory), new ConfigurationBuilder().Build());
 
     private static readonly MemberActor Ana = new("ana", Guid.NewGuid());

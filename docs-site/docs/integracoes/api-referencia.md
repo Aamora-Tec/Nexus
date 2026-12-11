@@ -80,8 +80,12 @@ KEY=nxk_sua_chave
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/restore`](#post-restore) | Restaura uma tarefa da lixeira |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/time-entries`](#get-time-entries) | Lista lançamentos de horas |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/time-entries`](#post-time-entries) | Registra horas de um membro |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/time-entries/{id}`](#patch-time-entry) | Edita um lançamento |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/time-entries/{id}?confirm=true`](#delete-time-entry) | Exclui um lançamento |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/checkins`](#get-checkins) | Lista os check-ins semanais |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/checkins`](#post-checkins) | Registra ou atualiza o check-in de uma semana |
+| <span class="nx-verb nx-verb--patch">PATCH</span> | [`/checkins/{id}`](#patch-checkin) | Edita um check-in (Owner/Admin) |
+| <span class="nx-verb nx-verb--delete">DELETE</span> | [`/checkins/{id}?confirm=true`](#delete-checkin) | Exclui um check-in (Owner/Admin) |
 | <span class="nx-verb nx-verb--get">GET</span> | [`/tasks/{idOrCode}/comments`](#get-comments) | Comentários de uma tarefa |
 | <span class="nx-verb nx-verb--post">POST</span> | [`/tasks/{idOrCode}/comments`](#post-comments) | Comenta numa tarefa |
 | <span class="nx-verb nx-verb--patch">PATCH</span> | [`/comments/{id}`](#patch-comment) | Edita um comentário |
@@ -944,6 +948,20 @@ obrigatório.
 | <span class="nx-status nx-status--client">400</span> | Sem `userId`, horas ou data fora da regra, tarefa, atividade ou contrato de outro workspace, contrato travado ou encerrado, ou contrato não escolhido quando há mais de um ativo. A mensagem vem em `errors[""]` |
 | <span class="nx-status nx-status--client">403</span> | A pessoa não é membro do workspace |
 
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/time-entries/{id}` { #patch-time-entry }
+
+Os mesmos campos do `POST` (menos `userId`), todos opcionais: o que não vier fica como está.
+`taskId`, `activityId` e `contractId` com o Guid vazio (`00000000-0000-0000-0000-000000000000`)
+desvinculam. As regras de data, horas e contrato são as do `POST`.
+
+A chave edita os lançamentos de quem a gerou; os de outras pessoas, só se quem gerou a chave for
+Owner ou Admin (`403` nos outros casos).
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/time-entries/{id}?confirm=true` { #delete-time-entry }
+
+Mesma regra do `PATCH`. A exclusão das horas de outra pessoa vai para o log de auditoria, com a
+chave como autora.
+
 ## Check-in semanal
 
 ### <span class="nx-verb nx-verb--get">GET</span> `/checkins` { #get-checkins }
@@ -1074,6 +1092,15 @@ curl -s -X DELETE $NEXUS/api/v1/comments/$ID -H "Authorization: Bearer $KEY"
 | <span class="nx-status nx-status--ok">204</span> | Excluído |
 | <span class="nx-status nx-status--client">403</span> | O comentário é de outra pessoa |
 | <span class="nx-status nx-status--client">404</span> | Comentário não existe neste workspace |
+
+### <span class="nx-verb nx-verb--patch">PATCH</span> `/checkins/{id}` { #patch-checkin }
+
+`perception`, `finished`, `inProgress`, `nextSteps` e `observations`, todos opcionais; a semana não
+muda. Só Owner ou Admin, como na tela de check-in. As regras são as do `POST`.
+
+### <span class="nx-verb nx-verb--delete">DELETE</span> `/checkins/{id}?confirm=true` { #delete-checkin }
+
+Só Owner ou Admin. Vai para o log de auditoria.
 
 ## Objetos
 

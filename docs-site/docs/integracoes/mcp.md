@@ -85,6 +85,12 @@ disparam normalmente.
 | `list_checkins` | Check-ins semanais, do mais recente para o mais antigo | não |
 | `draft_checkin` | Rascunho do check-in da semana a partir do quadro | não |
 | `post_checkin` | Registra ou atualiza o check-in da semana | sim |
+| `update_checkin` | Edita um check-in pelo id (Owner/Admin) | sim |
+| `delete_checkin` | Exclui um check-in; exige `confirm: true` (Owner/Admin) | sim |
+| `list_time_entries` | Lançamentos de horas num período | não |
+| `log_time_entry` | Registra horas de um membro | sim |
+| `update_time_entry` | Edita um lançamento (o de quem gerou a chave, ou qualquer um com chave de Owner/Admin) | sim |
+| `delete_time_entry` | Exclui um lançamento; exige `confirm: true` | sim |
 | `list_comments` | Comentários de uma tarefa, do mais antigo para o mais recente | não |
 | `create_comment` | Comenta numa tarefa, em nome de quem gerou a chave | sim |
 | `update_comment` | Edita um comentário de quem gerou a chave | sim |

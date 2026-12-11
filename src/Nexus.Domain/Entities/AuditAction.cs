@@ -27,4 +27,5 @@ public enum AuditAction
     WorkItemRestored,
     SpaceCreated,
     SpaceDeleted,
+    CheckinDeleted,
 }
